@@ -73,6 +73,9 @@ button{font:inherit;color:inherit}
 .tool[data-tool=jiggle].active svg{color:var(--pink)}
 .tool[data-tool=anchor].active svg{color:var(--yellow)}
 .tool[data-tool=peel].active svg{color:var(--blue)}
+.tool[data-tool=brush].active svg{color:#7ee2a8}
+#brushCursor{position:absolute;z-index:4;pointer-events:none;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #000a,inset 0 0 0 1px #000a;display:none;transform:translate(-50%,-50%)}
+#brushCursor.erase{border-style:dashed}
 
 #hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;padding:8px 14px;border-radius:999px;
   background:#1a1c24e6;border:1px solid var(--line);color:var(--mute);white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -158,7 +161,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="tool" data-tool="peel" title="Peel like a sticker (K)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v9l-7 7H4z"/><path d="M20 13h-5a2 2 0 00-2 2v5"/></svg>
         <span>Peel</span><kbd>K</kbd></button>
+      <button class="tool" data-tool="brush" title="Protect brush: paint areas that never move (B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.4 2.6a2 2 0 012.9 2.9L12 14.8 9.2 12z"/><path d="M9 12.5c-2.4-.3-4.3 1.6-4.3 4 0 1.6-1 2.6-2.2 3 1.5 1.3 3.5 1.9 5.5 1.5 2.6-.5 4.3-2.8 3.9-5.3"/></svg>
+        <span>Protect</span><kbd>B</kbd></button>
     </div>
+    <div id="brushCursor"></div>
     <div id="hint"></div>
     <div id="zoomUI">
       <button id="zIn" type="button" title="Zoom in (=)">+</button>
@@ -257,6 +264,17 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     </div>
 
     <div class="sec">
+      <h2>Protect areas</h2>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Pick the <b style="color:var(--text)">Protect</b> brush (B) and paint over anything that must never move. It shows as green stripes. Hold <b style="color:var(--text)">Alt</b> to erase.</p>
+      <div class="seg" id="brushMode"><button data-v="paint" class="on" type="button">Paint</button><button data-v="erase" type="button">Erase</button></div>
+      <div id="brushSliders"></div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="maskInvert" type="button">Invert</button>
+        <button class="btn danger" id="maskClear" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div class="sec">
       <h2>Physics</h2>
       <div id="physSliders"></div>
       <h2 style="margin-top:6px">When you let go</h2>
@@ -317,6 +335,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
         <kbd>H</kbd><span>Hide / show pins</span>
         <kbd>Enter</kbd><span>Start / stop recording</span>
         <kbd>K</kbd><span>Peel tool · <b>U</b> resets the peel</span>
+        <kbd>B</kbd><span>Protect brush · Alt erases</span>
       </div>
     </div>
   </aside>
@@ -433,7 +452,7 @@ const CURL_GLSL = `
 const peelUniforms = () => ({ uPeel: { value: 0 }, uO: { value: new THREE.Vector2() }, uN: { value: new THREE.Vector2(1, 0) }, uR: { value: 1 }, uFade: { value: 1 } });
 const material = new THREE.ShaderMaterial({
   transparent: true, depthTest: true, depthWrite: true, premultipliedAlpha: true, side: THREE.DoubleSide,
-  uniforms: { map: { value: null }, uShowW: { value: 0 }, uBack: { value: new THREE.Vector3(0.957, 0.945, 0.918) }, uShow: { value: 0.22 }, ...peelUniforms() },
+  uniforms: { map: { value: null }, uMask: { value: null }, uShowMask: { value: 0 }, uShowW: { value: 0 }, uBack: { value: new THREE.Vector3(0.957, 0.945, 0.918) }, uShow: { value: 0.22 }, ...peelUniforms() },
   vertexShader: `
     attribute float aW; attribute float aA;
     varying vec2 vUv; varying float vW; varying float vA; varying vec3 vN;
@@ -442,7 +461,7 @@ const material = new THREE.ShaderMaterial({
       vec3 n; float h; vec3 p = curl(position, n, h); vN = n;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D map; uniform float uShowW; uniform vec3 uBack; uniform float uShow; uniform float uFade; uniform float uPeel;
+    uniform sampler2D map; uniform sampler2D uMask; uniform float uShowMask; uniform float uShowW; uniform vec3 uBack; uniform float uShow; uniform float uFade; uniform float uPeel;
     varying vec2 vUv; varying float vW; varying float vA; varying vec3 vN;
     void main(){
       vec4 c = texture2D(map, vUv);   // premultiplied
@@ -456,6 +475,16 @@ const material = new THREE.ShaderMaterial({
         base = mix(base, vec3(1.0, 0.82, 0.25), vA * 0.65 * uShowW);
         a = max(a, 0.35 * uShowW * max(vW, vA));
         c = vec4(base * a, a);
+      }
+      if (uShowMask > 0.0 && gl_FrontFacing) {       // protected (painted) areas: green diagonal stripes
+        float m = texture2D(uMask, vec2(vUv.x, 1.0 - vUv.y)).r * uShowMask;
+        if (m > 0.004) {
+          float a = c.a; vec3 rgb = a > 0.001 ? c.rgb / a : vec3(0.0);
+          float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 14.0));
+          rgb = mix(rgb, mix(vec3(0.2, 0.75, 0.45), vec3(0.55, 1.0, 0.72), stripe), m * 0.6);
+          a = max(a, m * 0.45);
+          c = vec4(rgb * a, a);
+        }
       }
       if (uPeel > 0.5) {              // light the curl so it reads as a rolled-over sticker
         vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
@@ -659,9 +688,10 @@ function computeWeights() {
     }
     let a = 0;
     for (const q of anchors) a = Math.max(a, smooth(1 - Math.hypot(x - q.x, y - q.y) / q.r));
-    const m = (1 - a) / Math.max(1, sum);
+    const lock = Math.max(a, maskAt(x, y));          // anchors and painted protection both freeze
+    const m = (1 - lock) / Math.max(1, sum);
     for (let j = 0; j < J; j++) weights[v * J + j] = tmp[j] * m;
-    aW[v] = Math.min(1, sum) * (1 - a); aA[v] = a;
+    aW[v] = Math.min(1, sum) * (1 - lock); aA[v] = a;
   }
   geometry.attributes.aW.needsUpdate = true;
   geometry.attributes.aA.needsUpdate = true;
@@ -859,6 +889,7 @@ canvas.addEventListener('pointerdown', e => {
 
   if (e.button === 2) { if (hit) removePin(hit.pin); return; }
   if (isPeelTool() && e.button === 0) { peelDown(e, wx, wy, lx, ly); updateCursor(null); return; }
+  if (effectiveTool() === 'brush' && e.button === 0) { drag = { mode: 'paint', erase: e.altKey || MASK.erase, lx, ly }; paintStroke(lx, ly, lx, ly, drag.erase); return; }
 
   if (isPinTool()) {
     if (hit && hit.part === 'ring') { select(hit.pin); drag = { mode: 'radius', pin: hit.pin }; }
@@ -884,6 +915,8 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   const [wx, wy] = worldFromEvent(e);
+  moveBrushCursor(e);
+  if (drag && drag.mode === 'paint') { const [px, py] = toLocal(img, wx, wy); paintStroke(drag.lx, drag.ly, px, py, drag.erase); drag.lx = px; drag.ly = py; return; }
   if (!drag) { const [hx, hy] = toLocal(img, wx, wy); hoverEmpty = !insideImage(hx, hy); updateCursor(srcImage ? hitPin(wx, wy) : null); return; }
   if (drag.mode === 'pan') {
     view.x = drag.vx - (e.clientX - drag.sx) / view.zoom; view.y = drag.vy + (e.clientY - drag.sy) / view.zoom;
@@ -960,6 +993,7 @@ addEventListener('keydown', e => {
   else if (k === 'p') setTool('jiggle');
   else if (k === 'a') setTool('anchor');
   else if (k === 'k') setTool('peel');
+  else if (k === 'b') setTool('brush');
   else if (k === '[') nudgeScale(1 / 1.1);
   else if (k === ']') nudgeScale(1.1);
   else if (k === 'u') resetPeel();
@@ -1049,6 +1083,7 @@ function setTool(t) { if (REC.on && t !== 'move' && t !== 'peel') return; S.tool
 function refreshTool() {
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === effectiveTool()));
   updateCursor(null); updateHint();
+  if (effectiveTool() !== 'brush') { const c = document.getElementById('brushCursor'); if (c) c.style.display = 'none'; }
 }
 document.querySelectorAll('.tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 function updateHint() {
@@ -1057,6 +1092,7 @@ function updateHint() {
   if (REC.on) { h.innerHTML = '<b style="color:#ff8080">● Recording</b> · drag, throw, poke, jolt · <b>Enter</b> stops'; return; }
   if (!srcImage) h.innerHTML = '';
   else if (t === 'jiggle') h.innerHTML = '<b>Click</b> the squishy parts to add jiggle pins · drag the selected ring\'s edge or scroll to resize';
+  else if (t === 'brush') h.innerHTML = '<b>Paint</b> over parts that must stay still · <b>Alt</b> erases · size in the Protect panel';
   else if (t === 'peel') h.innerHTML = peel.done ? 'Peeled off · press <b>U</b> (Reset peel) to stick it back on' : '<b>Grab near an edge</b> and drag across to peel · let go to ' + { back: 'stick it back', stay: 'leave it lifted', off: 'peel it off' }[PEEL.mode];
   else if (t === 'anchor') h.innerHTML = '<b>Click</b> parts that should stay <b>rigid</b> · they cancel jiggle nearby';
   else if (!pins.some(p => p.type === 'jiggle')) h.innerHTML = 'Press <b>P</b> and click the image to add jiggle pins';
@@ -1114,6 +1150,7 @@ function setImage(source) {
   texture.needsUpdate = true;
   material.uniforms.map.value = texture;
   clearPins();
+  newMask();
   recenter();
   buildMesh();
   updateHint(); refreshExportUI();
@@ -1285,7 +1322,7 @@ function takeBegin(take) {
   Object.assign(img, { x: s0.x, y: s0.y, rot: s0.rot, scale: s0.scale, vx: 0, vy: 0 });
   prevT = snapT();
   pinLayer.visible = false; if (wire) wire.visible = false; frameGroup.visible = false;
-  material.uniforms.uShowW.value = 0;
+  material.uniforms.uShowW.value = 0; material.uniforms.uShowMask.value = 0;
   return { saved, take, ev: 0 };
 }
 function takeStep(st, t, dt) {
@@ -1715,6 +1752,63 @@ $('zPct').onclick = resetView;
 $('zFit').onclick = fitView;
 applyView();
 
+/* ------------------------------------------------------------------ protect mask (painted no-move areas) */
+var MASK = { w: 1, h: 1, data: new Uint8Array(1), tex: null, dirty: false, erase: false, size: 40, soft: 0.5 };
+function newMask() {
+  const k = Math.min(1, 512 / Math.max(W, H));
+  MASK.w = Math.max(1, Math.round(W * k)); MASK.h = Math.max(1, Math.round(H * k));
+  MASK.data = new Uint8Array(MASK.w * MASK.h);
+  if (MASK.tex) MASK.tex.dispose();
+  MASK.tex = new THREE.DataTexture(MASK.data, MASK.w, MASK.h, THREE.RedFormat, THREE.UnsignedByteType);
+  MASK.tex.magFilter = MASK.tex.minFilter = THREE.LinearFilter; MASK.tex.needsUpdate = true;
+  material.uniforms.uMask.value = MASK.tex;
+}
+function maskAt(x, y) {           // local image coords -> 0..1 protection
+  const mx = Math.floor((x / W + 0.5) * MASK.w), my = Math.floor((0.5 - y / H) * MASK.h);
+  if (mx < 0 || my < 0 || mx >= MASK.w || my >= MASK.h) return 0;
+  return MASK.data[my * MASK.w + mx] / 255;
+}
+function stamp(cx, cy, R, erase) { // mask px
+  const hard = 1 - MASK.soft, d = MASK.data, w = MASK.w;
+  const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(w - 1, Math.ceil(cx + R));
+  const y0 = Math.max(0, Math.floor(cy - R)), y1 = Math.min(MASK.h - 1, Math.ceil(cy + R));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const t = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / R;
+    if (t >= 1) continue;
+    const v = t <= hard ? 1 : smooth((1 - t) / Math.max(1e-3, 1 - hard));
+    const i = y * w + x, val = Math.round(v * 255);
+    d[i] = erase ? Math.min(d[i], 255 - val) : Math.max(d[i], val);
+  }
+}
+function paintStroke(ax, ay, bx, by, erase) {    // local coords, brush size in screen px
+  if (!srcImage) return;
+  const toM = MASK.w / W, R = Math.max(0.75, MASK.size / 2 / (view.zoom * img.scale) * toM);
+  const A = [(ax / W + 0.5) * MASK.w, (0.5 - ay / H) * MASK.h], B = [(bx / W + 0.5) * MASK.w, (0.5 - by / H) * MASK.h];
+  const n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / Math.max(0.5, R * 0.3)));
+  for (let i = 0; i <= n; i++) stamp(lerp(A[0], B[0], i / n), lerp(A[1], B[1], i / n), R, erase);
+  MASK.dirty = true;
+}
+function moveBrushCursor(e) {
+  const c = $('brushCursor'), on = effectiveTool() === 'brush' && !!srcImage && !busy;
+  c.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const r = canvas.getBoundingClientRect();
+  c.style.left = (e.clientX - r.left) + 'px'; c.style.top = (e.clientY - r.top) + 'px';
+  c.style.width = c.style.height = MASK.size + 'px';
+  c.classList.toggle('erase', e.altKey || MASK.erase);
+}
+canvas.addEventListener('pointerleave', () => { $('brushCursor').style.display = 'none'; });
+slider($('brushSliders'), { label: 'Brush size', min: 4, max: 300, step: 1, value: MASK.size, fmt: v => v + ' px', onInput: v => MASK.size = v });
+slider($('brushSliders'), { label: 'Softness', min: 0, max: 1, step: 0.01, value: MASK.soft, fmt: v => Math.round(v * 100) + '%', onInput: v => MASK.soft = v });
+$('brushMode').querySelectorAll('button').forEach(b => b.onclick = () => {
+  MASK.erase = b.dataset.v === 'erase';
+  $('brushMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  if (srcImage) setTool('brush');
+});
+$('maskClear').onclick = () => { MASK.data.fill(0); MASK.dirty = true; };
+$('maskInvert').onclick = () => { for (let i = 0; i < MASK.data.length; i++) MASK.data[i] = 255 - MASK.data[i]; MASK.dirty = true; };
+newMask();
+
 /* ------------------------------------------------------------------ peel (sticker / tattoo stencil) */
 var PEEL = { mode: 'back', curl: 0.06 };
 var peel = { active: false, done: false, dragging: false, ax: 0, ay: 0, bx: 0, by: 0, tx: 0, ty: 0, vx: 0, vy: 0, fade: 1 };
@@ -1808,7 +1902,9 @@ function frame(now) {
     group.position.set(img.x, img.y, 0); group.rotation.z = img.rot; group.scale.setScalar(img.scale);
     updatePinVisuals();
     syncScaleUI();
-    material.uniforms.uShowW.value = S.showWeights ? 1 : isPinTool() ? 0.55 : 0;
+    material.uniforms.uShowW.value = S.showWeights ? 1 : isPinTool() || effectiveTool() === 'brush' ? 0.55 : 0;
+    material.uniforms.uShowMask.value = (effectiveTool() === 'brush' || isPinTool() || S.showWeights) && S.showPins ? 1 : 0;
+    if (MASK.dirty) { MASK.dirty = false; MASK.tex.needsUpdate = true; computeWeights(); }
     prevT = snapT();
     if (REC.on) recSample(now);
   }

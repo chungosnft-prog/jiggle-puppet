@@ -3,7 +3,7 @@
 Upload an image, drop jiggle pins on the squishy parts (like After Effects' puppet tool), then drag, throw and poke it. Spring physics does the rest.
 
 - Jiggle pins (pink) with per-pin radius, wobble speed, bounciness and left/right/up/down travel limits
-- Anchor pins (yellow) keep areas rigid
+- Anchor pins (yellow) keep areas rigid; the Protect brush (B) paints exact no-move areas (Alt erases)
 - Peel tool: lift the image off like a sticker or tattoo stencil, with backing paper, curl shading, shadow, and stencil ink (or a faded copy) left behind. Release to stick back, stay lifted, or peel off
 - Canvas presets: Instagram Reel 9:16 (1080×1920), 4:5, 1:1, 16:9, custom
 - Record a take, then export a PNG sequence with alpha (zip or folder), WebM with alpha, or MP4
