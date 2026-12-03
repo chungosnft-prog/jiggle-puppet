@@ -207,6 +207,84 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <div id="scaleBox" style="margin-top:8px"></div>
     </div>
 
+    <div class="sec" data-tools="jiggle anchor wiper">
+      <h2>Selected pin</h2>
+      <div id="pinEmpty" class="empty">No pin selected. Use the Jiggle pin tool and click the image.</div>
+      <div id="pinCard" class="pincard" hidden>
+        <div class="ttl"><i id="pinDot"></i><span id="pinName">Jiggle pin</span><button class="btn danger" id="delPin">Delete</button></div>
+        <div class="seg" id="ptMode" hidden><button data-v="smear" type="button">Smears</button><button data-v="paint" type="button">Paints on</button><button data-v="wipe" type="button">Wipes off</button></div>
+        <div id="pinSliders"></div>
+      </div>
+    </div>
+
+    <div class="sec" data-tools="goo wiper">
+      <h2>Goo</h2>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: Paint the goo first with the <b style="color:var(--text)">Goo</b> brush (G) or <b style="color:var(--text)">Cover all</b>, then each point <b style="color:var(--text)">smears it around</b> wherever it travels (or paints / wipes, set per point). The brush can smear and wipe by hand too. Everything done while recording ends up in the export.</p>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
+        <button class="btn danger" id="bgLayerClear" type="button" disabled>Remove</button>
+      </div>
+      <input type="file" id="bgLayerFile" accept="image/*" hidden>
+      <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
+      <label class="toggle">Goo points active<input type="checkbox" id="tWipe" checked><span class="sw"></span></label>
+      <div class="seg" id="gooMode"><button data-v="add" class="on" type="button">Paint goo</button><button data-v="smear" type="button">Smear</button><button data-v="wipe" type="button">Wipe</button></div>
+      <div id="gooSliders"></div>
+      <h2 style="margin-top:6px">Smear</h2>
+      <div id="smearSliders"></div>
+      <label class="field">Goo color<input type="color" id="gooColor" value="#2fcf6a"></label>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="gooCover" type="button">Cover all</button>
+        <button class="btn danger" id="gooClear" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div class="sec" data-tools="brush">
+      <h2>Protect areas</h2>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Pick the <b style="color:var(--text)">Protect</b> brush (B) and paint over anything that must never move. It shows as green stripes. Hold <b style="color:var(--text)">Alt</b> to erase.</p>
+      <div class="seg" id="brushMode"><button data-v="paint" class="on" type="button">Paint</button><button data-v="erase" type="button">Erase</button></div>
+      <div id="brushSliders"></div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="maskInvert" type="button">Invert</button>
+        <button class="btn danger" id="maskClear" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div class="sec" data-tools="peel">
+      <h2>Peel</h2>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Pick the <b style="color:var(--text)">Peel</b> tool (K), grab near an edge or corner and drag across to lift the image off like a sticker or a tattoo stencil.</p>
+      <div id="peelSliders"></div>
+      <h2 style="margin-top:6px">When you let go</h2>
+      <div class="seg" id="peelSeg">
+        <button data-v="back" class="on" type="button">Stick back</button>
+        <button data-v="stay" type="button">Stay</button>
+        <button data-v="off" type="button">Peel off</button>
+      </div>
+      <label class="field">Backing paper<input type="color" id="peelBack" value="#f4f1ea"></label>
+      <label class="field">Leaves behind<select id="peelLeave">
+        <option value="none">Nothing</option>
+        <option value="ink" selected>Stencil ink</option>
+        <option value="ghost">Faded copy</option>
+      </select></label>
+      <label class="field" id="inkField">Ink color<input type="color" id="peelInk" value="#3b2fc9"></label>
+      <div id="peelSliders2"></div>
+      <div class="row" style="margin-bottom:8px"><button class="btn" id="peelReset" type="button">Reset peel <span style="color:var(--dim)">U</span></button></div>
+    </div>
+
+    <div class="sec" data-tools="move jiggle anchor">
+      <h2>Physics</h2>
+      <div id="physSliders"></div>
+      <h2 style="margin-top:6px">When you let go</h2>
+      <div class="seg" id="throwSeg">
+        <button data-v="stop">Stop</button>
+        <button data-v="glide" class="on">Glide</button>
+        <button data-v="drop">Fall</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="joltBtn">Jolt <span style="color:var(--dim)">J</span></button>
+        <button class="btn" id="centerBtn">Recenter <span style="color:var(--dim)">R</span></button>
+      </div>
+    </div>
+
     <div class="sec">
       <h2>Canvas</h2>
       <label class="field">Size<select id="canvasSel">
@@ -264,84 +342,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <input type="file" id="refFile" accept="image/*" hidden>
       <div class="seg" id="refFit"><button data-v="cover" class="on" type="button">Fill</button><button data-v="contain" type="button">Fit</button><button data-v="100% 100%" type="button">Stretch</button></div>
       <div id="refSliders"></div>
-    </div>
-
-    <div class="sec">
-      <h2>Selected pin</h2>
-      <div id="pinEmpty" class="empty">No pin selected. Use the Jiggle pin tool and click the image.</div>
-      <div id="pinCard" class="pincard" hidden>
-        <div class="ttl"><i id="pinDot"></i><span id="pinName">Jiggle pin</span><button class="btn danger" id="delPin">Delete</button></div>
-        <div class="seg" id="ptMode" hidden><button data-v="smear" type="button">Smears</button><button data-v="paint" type="button">Paints on</button><button data-v="wipe" type="button">Wipes off</button></div>
-        <div id="pinSliders"></div>
-      </div>
-    </div>
-
-    <div class="sec">
-      <h2>Protect areas</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Pick the <b style="color:var(--text)">Protect</b> brush (B) and paint over anything that must never move. It shows as green stripes. Hold <b style="color:var(--text)">Alt</b> to erase.</p>
-      <div class="seg" id="brushMode"><button data-v="paint" class="on" type="button">Paint</button><button data-v="erase" type="button">Erase</button></div>
-      <div id="brushSliders"></div>
-      <div class="row" style="margin-bottom:8px">
-        <button class="btn" id="maskInvert" type="button">Invert</button>
-        <button class="btn danger" id="maskClear" type="button">Clear</button>
-      </div>
-    </div>
-
-    <div class="sec">
-      <h2>Goo</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: Paint the goo first with the <b style="color:var(--text)">Goo</b> brush (G) or <b style="color:var(--text)">Cover all</b>, then each point <b style="color:var(--text)">smears it around</b> wherever it travels (or paints / wipes, set per point). The brush can smear and wipe by hand too. Everything done while recording ends up in the export.</p>
-      <div class="row" style="margin-bottom:8px">
-        <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
-        <button class="btn danger" id="bgLayerClear" type="button" disabled>Remove</button>
-      </div>
-      <input type="file" id="bgLayerFile" accept="image/*" hidden>
-      <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
-      <label class="toggle">Goo points active<input type="checkbox" id="tWipe" checked><span class="sw"></span></label>
-      <div class="seg" id="gooMode"><button data-v="add" class="on" type="button">Paint goo</button><button data-v="smear" type="button">Smear</button><button data-v="wipe" type="button">Wipe</button></div>
-      <div id="gooSliders"></div>
-      <h2 style="margin-top:6px">Smear</h2>
-      <div id="smearSliders"></div>
-      <label class="field">Goo color<input type="color" id="gooColor" value="#2fcf6a"></label>
-      <div class="row" style="margin-bottom:8px">
-        <button class="btn" id="gooCover" type="button">Cover all</button>
-        <button class="btn danger" id="gooClear" type="button">Clear</button>
-      </div>
-    </div>
-
-    <div class="sec">
-      <h2>Physics</h2>
-      <div id="physSliders"></div>
-      <h2 style="margin-top:6px">When you let go</h2>
-      <div class="seg" id="throwSeg">
-        <button data-v="stop">Stop</button>
-        <button data-v="glide" class="on">Glide</button>
-        <button data-v="drop">Fall</button>
-      </div>
-      <div class="row" style="margin-bottom:8px">
-        <button class="btn" id="joltBtn">Jolt <span style="color:var(--dim)">J</span></button>
-        <button class="btn" id="centerBtn">Recenter <span style="color:var(--dim)">R</span></button>
-      </div>
-    </div>
-
-    <div class="sec">
-      <h2>Peel</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Pick the <b style="color:var(--text)">Peel</b> tool (K), grab near an edge or corner and drag across to lift the image off like a sticker or a tattoo stencil.</p>
-      <div id="peelSliders"></div>
-      <h2 style="margin-top:6px">When you let go</h2>
-      <div class="seg" id="peelSeg">
-        <button data-v="back" class="on" type="button">Stick back</button>
-        <button data-v="stay" type="button">Stay</button>
-        <button data-v="off" type="button">Peel off</button>
-      </div>
-      <label class="field">Backing paper<input type="color" id="peelBack" value="#f4f1ea"></label>
-      <label class="field">Leaves behind<select id="peelLeave">
-        <option value="none">Nothing</option>
-        <option value="ink" selected>Stencil ink</option>
-        <option value="ghost">Faded copy</option>
-      </select></label>
-      <label class="field" id="inkField">Ink color<input type="color" id="peelInk" value="#3b2fc9"></label>
-      <div id="peelSliders2"></div>
-      <div class="row" style="margin-bottom:8px"><button class="btn" id="peelReset" type="button">Reset peel <span style="color:var(--dim)">U</span></button></div>
     </div>
 
     <div class="sec">
@@ -1192,6 +1192,8 @@ $('ptMode').querySelectorAll('button').forEach(b => b.onclick = () => {
 function setTool(t) { if (REC.on && t !== 'move' && t !== 'peel' && t !== 'goo') return; S.tool = t; refreshTool(); }
 function refreshTool() {
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === effectiveTool()));
+  // tool-specific panel sections only show while their tool is picked (holding Space doesn't swap them)
+  document.querySelectorAll('.sec[data-tools]').forEach(sec => sec.hidden = !sec.dataset.tools.split(' ').includes(S.tool));
   updateCursor(null); updateHint();
   if (effectiveTool() !== 'brush' && effectiveTool() !== 'goo') { const c = document.getElementById('brushCursor'); if (c) c.style.display = 'none'; }
 }
