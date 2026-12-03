@@ -240,6 +240,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       </select></label>
       <div class="seg" id="fpsSeg"><button data-v="24" type="button">24 fps</button><button data-v="30" class="on" type="button">30 fps</button><button data-v="60" type="button">60 fps</button></div>
       <label class="field">Size<select id="sizeSel"></select></label>
+      <label class="field">Layers<select id="layerSel">
+        <option value="all">Everything</option>
+        <option value="goo">Goo only</option>
+        <option value="nogoo">Everything but the goo</option>
+      </select></label>
       <label class="field">Frame<select id="frameSel">
         <option value="stage">Whole stage (as seen)</option>
         <option value="fit">Crop to the motion</option>
@@ -571,7 +576,7 @@ const leaveMat = new THREE.ShaderMaterial({
 const gooMat = new THREE.ShaderMaterial({
   transparent: true, depthTest: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide,
   uniforms: { map: { value: null }, uGoo: { value: null }, uTex: { value: new THREE.Vector2(0.001, 0.001) }, uImg: { value: new THREE.Vector2(1, 1) },
-    uCol: { value: new THREE.Vector3(0.184, 0.812, 0.416) }, uOpa: { value: 0.5 }, uShine: { value: 0.8 }, uDim: { value: 1 }, ...peelUniforms() },
+    uCol: { value: new THREE.Vector3(0.184, 0.812, 0.416) }, uSolo: { value: 0 }, uOpa: { value: 0.5 }, uShine: { value: 0.8 }, uDim: { value: 1 }, ...peelUniforms() },
   vertexShader: `
     varying vec2 vUv;
     ${CURL_GLSL}
@@ -579,7 +584,7 @@ const gooMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
   fragmentShader: `
     uniform sampler2D map; uniform sampler2D uGoo; uniform vec2 uTex; uniform vec2 uImg;
-    uniform vec3 uCol; uniform float uOpa; uniform float uShine; uniform float uDim; uniform float uFade;
+    uniform vec3 uCol; uniform float uOpa; uniform float uShine; uniform float uDim; uniform float uFade; uniform float uSolo;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -604,7 +609,7 @@ const gooMat = new THREE.ShaderMaterial({
       // gel: tints and darkens what's under it the thicker it gets, plus some milky green body
       vec3 tinted = img * mix(vec3(1.0), uCol * 1.35 + 0.05, 0.45 + 0.4 * clamp(th, 0.0, 1.0));
       vec3 body = mix(uCol * 1.25 + 0.05, uCol * 0.5, clamp(th, 0.0, 1.0));
-      vec3 rgb = mix(tinted, body, uOpa * 0.6 * clamp(th, 0.0, 1.0));
+      vec3 rgb = uSolo > 0.5 ? body : mix(tinted, body, uOpa * 0.6 * clamp(th, 0.0, 1.0));
       vec3 L = normalize(vec3(-0.4, 0.6, 0.7)), Hh = normalize(L + vec3(0.0, 0.0, 1.0));
       vec3 L2 = normalize(vec3(0.6, -0.2, 0.75)), H2 = normalize(L2 + vec3(0.0, 0.0, 1.0));
       rgb *= 0.78 + 0.34 * max(dot(N, L), 0.0);
@@ -612,6 +617,10 @@ const gooMat = new THREE.ShaderMaterial({
       rgb += vec3(0.95, 1.0, 0.95) * spec * uShine;
       rgb += (uCol + 0.25) * pow(1.0 - N.z, 1.5) * 0.7;          // bright meniscus along wiped edges
       float a = smoothstep(0.012, 0.22, g) * a0 * uFade * uDim;
+      if (uSolo > 0.5) {    // goo-only export: just the gel (no picture baked in), see-through by thickness, shine more solid
+        float op = clamp(0.3 + 0.62 * clamp(th, 0.0, 1.0) * (0.35 + 0.65 * uOpa), 0.0, 0.95);
+        a *= max(op, clamp(spec * uShine, 0.0, 1.0));
+      }
       gl_FragColor = vec4(rgb * a, a);
     }`,
 });
@@ -1718,12 +1727,18 @@ async function doExport() {
   const N = Math.floor(take.dur * fps + 1e-6) + 1;
   const r = exportRenderer(w, h);
   const cam = new THREE.OrthographicCamera(fr.cx - fr.w / 2, fr.cx + fr.w / 2, fr.cy + fr.h / 2, fr.cy - fr.h / 2, -1000, 1000);
-  const name = stampName();
+  const layers = $('layerSel').value;
+  const name = stampName() + (layers === 'goo' ? '_goo' : layers === 'nogoo' ? '_nogoo' : '');
   cancelExport = false;
   $('busy').hidden = false; $('busyTitle').textContent = `Exporting ${w}×${h} · ${fps} fps`;
   $('busyBar').style.width = '0%'; $('busyInfo').textContent = 'Starting…';
   const st = takeBegin(take);
   if (BG.mesh && !$('bgLayerExport').checked) BG.mesh.visible = false;
+  // separate passes: goo on its own (same frame + timing, so it lines up), or everything without it
+  const hidden = [];
+  const hide = o => { if (o && o.visible) { o.visible = false; hidden.push(o); } };
+  if (layers === 'goo') { hide(BG.mesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); gooMat.uniforms.uSolo.value = 1; EXP.gooOnly = true; }
+  if (layers === 'nogoo') { hide(BG.goo); hide(gooMesh); }
   let sink = null, result = null;
   try {
     sink = await makeSink(fmt, { w, h, fps, dir, name, frames: N, canvas: r.domElement, bg: $('bgColor').value });
@@ -1741,6 +1756,8 @@ async function doExport() {
     console.error(e); sink?.abort?.();
     $('exportNote').innerHTML = '<span style="color:#ff8080">Export failed: ' + (e.message || e) + '</span>';
   } finally {
+    hidden.forEach(o => o.visible = true);
+    gooMat.uniforms.uSolo.value = 0; EXP.gooOnly = false;
     if (BG.mesh) BG.mesh.visible = true;
     takeEnd(st);
     $('busy').hidden = true;
@@ -2030,7 +2047,7 @@ function gooMove(px, py) {
 }
 /* goo background layer: an exported image behind the subject that carries the goo */
 const gooMatBg = gooMat.clone();
-for (const k of ['uCol', 'uOpa', 'uShine']) gooMatBg.uniforms[k] = gooMat.uniforms[k];   // share the look sliders
+for (const k of ['uCol', 'uOpa', 'uShine', 'uSolo']) gooMatBg.uniforms[k] = gooMat.uniforms[k];   // share the look sliders
 gooMatBg.depthTest = false;
 var BG = { img: null, w: 0, h: 0, s: 1, blob: null, tex: null, group: new THREE.Group(), mesh: null, goo: null };
 scene.add(BG.group);
@@ -2181,8 +2198,8 @@ function applyPeel(pe) {
     }
   }
   for (const u of U) { u.uPeel.value = on; u.uFade.value = pe ? pe.fade : 1; }
-  if (shadowMesh) shadowMesh.visible = on === 1 && shadowMat.uniforms.uShadow.value > 0;
-  if (leaveMesh) leaveMesh.visible = !!pe && leaveMat.uniforms.uMode.value > 0;
+  if (shadowMesh) shadowMesh.visible = on === 1 && shadowMat.uniforms.uShadow.value > 0 && !EXP.gooOnly;
+  if (leaveMesh) leaveMesh.visible = !!pe && leaveMat.uniforms.uMode.value > 0 && !EXP.gooOnly;
 }
 function resetPeel() {
   if (REC.on && !peel.active) return;
@@ -2245,7 +2262,7 @@ const idbPut = (k, v) => idb('readwrite', st => st.put(v, k));
 const idbGet = k => idb('readonly', st => st.get(k));
 const segVal = id => $(id).querySelector('button.on')?.dataset.v;
 const SEGS = ['throwSeg', 'peelSeg', 'refFit', 'brushMode', 'fpsSeg', 'gooMode'];
-const FIELDS = ['tPins', 'tWeights', 'tMesh', 'tSafe', 'fmt', 'frameSel', 'bgColor', 'peelBack', 'peelInk', 'peelLeave', 'gooColor', 'tWipe', 'bgLayerExport'];
+const FIELDS = ['tPins', 'tWeights', 'tMesh', 'tSafe', 'fmt', 'frameSel', 'bgColor', 'peelBack', 'peelInk', 'peelLeave', 'gooColor', 'tWipe', 'bgLayerExport', 'layerSel'];
 function settingsState() {
   const sl = {}; for (const k in SLIDERS) sl[k] = SLIDERS[k].get();
   const seg = {}; for (const id of SEGS) seg[id] = segVal(id);
