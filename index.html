@@ -320,7 +320,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <label class="field">Size<select id="sizeSel"></select></label>
       <label class="field">Layers<select id="layerSel">
         <option value="all">Everything</option>
+        <option value="each">Each layer separately (bg, goo, subject)</option>
+        <option value="bg">Background only</option>
         <option value="goo">Goo only</option>
+        <option value="subject">Subject only</option>
         <option value="nogoo">Everything but the goo</option>
       </select></label>
       <label class="field">Frame<select id="frameSel">
@@ -1734,53 +1737,61 @@ async function makeSink(fmt, o) {
   }
 }
 
+// one export pass per layer; every pass replays the same take with the same frame + timing, so they line up
+const LAYER_NAMES = { all: '', bg: '_bg', goo: '_goo', subject: '_subject', nogoo: '_nogoo' };
 async function doExport() {
   const take = REC.take;
   if (!take || busy || REC.on) return;
   const fmt = $('fmt').value, fps = EXP.fps;
   const fr = exportFrame(take, $('frameSel').value);
   const [w, h] = exportSize(take, fr, $('sizeSel').value, fmt);
+  const sel = $('layerSel').value;
+  const hasGoo = !!BG.goo || gooAny();
+  const passes = sel === 'each' ? [BG.mesh && 'bg', hasGoo && 'goo', 'subject'].filter(Boolean) : [sel];
   let dir = null;
   if (fmt === 'folder') { try { dir = await showDirectoryPicker({ mode: 'readwrite', id: 'jiggle-export' }); } catch { return; } }
   const N = Math.floor(take.dur * fps + 1e-6) + 1;
   const r = exportRenderer(w, h);
   const cam = new THREE.OrthographicCamera(fr.cx - fr.w / 2, fr.cx + fr.w / 2, fr.cy + fr.h / 2, fr.cy - fr.h / 2, -1000, 1000);
-  const layers = $('layerSel').value;
-  const name = stampName() + (layers === 'goo' ? '_goo' : layers === 'nogoo' ? '_nogoo' : '');
+  const stamp = stampName(), results = [];
   cancelExport = false;
-  $('busy').hidden = false; $('busyTitle').textContent = `Exporting ${w}×${h} · ${fps} fps`;
-  $('busyBar').style.width = '0%'; $('busyInfo').textContent = 'Starting…';
-  const st = takeBegin(take);
-  if (BG.mesh && !$('bgLayerExport').checked) BG.mesh.visible = false;
-  // separate passes: goo on its own (same frame + timing, so it lines up), or everything without it
-  const hidden = [];
-  const hide = o => { if (o && o.visible) { o.visible = false; hidden.push(o); } };
-  if (layers === 'goo') { hide(BG.mesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); gooMat.uniforms.uSolo.value = 1; EXP.gooOnly = true; }
-  if (layers === 'nogoo') { hide(BG.goo); hide(gooMesh); }
-  let sink = null, result = null;
-  try {
-    sink = await makeSink(fmt, { w, h, fps, dir, name, frames: N, canvas: r.domElement, bg: $('bgColor').value });
-    for (let i = 0; i < N && !cancelExport; i++) {
-      takeStep(st, i / fps, i ? 1 / fps : 0);
-      r.render(scene, cam);
-      await sink.frame(i);
-      $('busyBar').style.width = ((i + 1) / N * 100).toFixed(1) + '%';
-      $('busyInfo').textContent = `Frame ${i + 1} of ${N}`;
-      if (fmt !== 'webm' && i % 3 === 2) await sleep(0);   // let the progress bar paint
+  $('busy').hidden = false;
+  for (let pi = 0; pi < passes.length && !cancelExport; pi++) {
+    const layers = passes[pi], name = stamp + LAYER_NAMES[layers];
+    $('busyTitle').textContent = `Exporting ${w}×${h} · ${fps} fps` + (passes.length > 1 ? ` · layer ${pi + 1} of ${passes.length}: ${{ bg: 'background', goo: 'goo', subject: 'subject' }[layers]}` : '');
+    $('busyBar').style.width = '0%'; $('busyInfo').textContent = 'Starting…';
+    const st = takeBegin(take);
+    const hidden = [];
+    const hide = o => { if (o && o.visible) { o.visible = false; hidden.push(o); } };
+    if (layers === 'all' && !$('bgLayerExport').checked) hide(BG.mesh);
+    if (layers === 'bg') { hide(BG.goo); hide(gooMesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); EXP.noSubject = true; }
+    if (layers === 'goo') { hide(BG.mesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); gooMat.uniforms.uSolo.value = 1; EXP.noSubject = true; }
+    if (layers === 'subject') { hide(BG.mesh); hide(BG.goo); hide(gooMesh); }
+    if (layers === 'nogoo') { hide(BG.goo); hide(gooMesh); }
+    let sink = null;
+    try {
+      sink = await makeSink(fmt, { w, h, fps, dir, name, frames: N, canvas: r.domElement, bg: $('bgColor').value });
+      for (let i = 0; i < N && !cancelExport; i++) {
+        takeStep(st, i / fps, i ? 1 / fps : 0);
+        r.render(scene, cam);
+        await sink.frame(i);
+        $('busyBar').style.width = ((i + 1) / N * 100).toFixed(1) + '%';
+        $('busyInfo').textContent = `Frame ${i + 1} of ${N}`;
+        if (fmt !== 'webm' && i % 3 === 2) await sleep(0);   // let the progress bar paint
+      }
+      if (cancelExport) { sink.abort?.(); $('exportNote').textContent = 'Export cancelled.'; }
+      else { $('busyInfo').textContent = 'Finishing…'; results.push(await sink.finish()); }
+    } catch (e) {
+      console.error(e); sink?.abort?.(); cancelExport = true;
+      $('exportNote').innerHTML = '<span style="color:#ff8080">Export failed: ' + (e.message || e) + '</span>';
+    } finally {
+      hidden.forEach(o => o.visible = true);
+      gooMat.uniforms.uSolo.value = 0; EXP.noSubject = false;
+      takeEnd(st);
     }
-    if (cancelExport) { sink.abort?.(); $('exportNote').textContent = 'Export cancelled.'; }
-    else { $('busyInfo').textContent = 'Finishing…'; result = await sink.finish(); }
-  } catch (e) {
-    console.error(e); sink?.abort?.();
-    $('exportNote').innerHTML = '<span style="color:#ff8080">Export failed: ' + (e.message || e) + '</span>';
-  } finally {
-    hidden.forEach(o => o.visible = true);
-    gooMat.uniforms.uSolo.value = 0; EXP.gooOnly = false;
-    if (BG.mesh) BG.mesh.visible = true;
-    takeEnd(st);
-    $('busy').hidden = true;
   }
-  if (result) $('exportNote').innerHTML = `<span style="color:#7ee2a8">Saved ${N} frames → ${result}</span>`;
+  $('busy').hidden = true;
+  if (results.length && !cancelExport) $('exportNote').innerHTML = `<span style="color:#7ee2a8">Saved ${N} frames → ${results.join(', ')}</span>`;
 }
 $('busyCancel').onclick = () => { cancelExport = true; $('busyInfo').textContent = 'Cancelling…'; };
 $('recBtn').onclick = () => REC.on ? stopRec() : startRec();
@@ -2260,8 +2271,8 @@ function applyPeel(pe) {
     }
   }
   for (const u of U) { u.uPeel.value = on; u.uFade.value = pe ? pe.fade : 1; }
-  if (shadowMesh) shadowMesh.visible = on === 1 && shadowMat.uniforms.uShadow.value > 0 && !EXP.gooOnly;
-  if (leaveMesh) leaveMesh.visible = !!pe && leaveMat.uniforms.uMode.value > 0 && !EXP.gooOnly;
+  if (shadowMesh) shadowMesh.visible = on === 1 && shadowMat.uniforms.uShadow.value > 0 && !EXP.noSubject;
+  if (leaveMesh) leaveMesh.visible = !!pe && leaveMat.uniforms.uMode.value > 0 && !EXP.noSubject;
 }
 function resetPeel() {
   if (REC.on && !peel.active) return;
