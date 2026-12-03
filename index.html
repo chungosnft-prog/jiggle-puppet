@@ -288,7 +288,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
     <div class="sec">
       <h2>Goo</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on, drop <b style="color:var(--text)">Wipe points</b> (W) on your subject, then move the subject over it: the goo wipes off wherever the points go. The <b style="color:var(--text)">Goo</b> brush (G) wipes by hand, Alt adds goo. Everything wiped while recording ends up in the export.</p>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on, drop <b style="color:var(--text)">Wipe points</b> (W) on your subject, then move the subject over it: the goo wipes off wherever the points go. The <b style="color:var(--text)">Goo</b> brush (G) wipes by hand. Switch it to <b style="color:var(--text)">Paint goo</b> (or hold Alt) to paint goo exactly where you want it. Hit Clear first to start from nothing. Everything wiped while recording ends up in the export.</p>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
         <button class="btn danger" id="bgLayerClear" type="button" disabled>Remove</button>
@@ -296,7 +296,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <input type="file" id="bgLayerFile" accept="image/*" hidden>
       <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
       <label class="toggle">Wipe points wipe<input type="checkbox" id="tWipe" checked><span class="sw"></span></label>
-      <div class="seg" id="gooMode"><button data-v="wipe" class="on" type="button">Wipe</button><button data-v="add" type="button">Add</button></div>
+      <div class="seg" id="gooMode"><button data-v="wipe" class="on" type="button">Wipe</button><button data-v="add" type="button">Paint goo</button></div>
       <div id="gooSliders"></div>
       <label class="field">Goo color<input type="color" id="gooColor" value="#2fcf6a"></label>
       <div class="row" style="margin-bottom:8px">
@@ -1191,7 +1191,8 @@ function updateHint() {
   else if (t === 'jiggle') h.innerHTML = '<b>Click</b> the squishy parts to add jiggle pins · drag the selected ring\'s edge or scroll to resize';
   else if (t === 'wiper') h.innerHTML = BG.img ? '<b>Click</b> the subject where it should wipe (a hand, a towel edge…) · ring = wipe width · then move it over the goo'
     : 'Load a <b>goo background</b> in the Goo panel first, then click the subject to add wipe points';
-  else if (t === 'goo') h.innerHTML = '<b>Drag</b> to wipe the goo off · <b>Alt</b> adds goo · Cover all / Clear in the Goo panel';
+  else if (t === 'goo') h.innerHTML = GOO.wipe ? '<b>Drag</b> to wipe the goo off · <b>Alt</b> paints goo · Cover all / Clear in the Goo panel'
+    : '<b>Paint</b> goo where you want it · <b>Alt</b> wipes · Clear in the Goo panel starts from nothing';
   else if (t === 'brush') h.innerHTML = '<b>Paint</b> over parts that must stay still · <b>Alt</b> erases · size in the Protect panel';
   else if (t === 'peel') h.innerHTML = peel.done ? 'Peeled off · press <b>U</b> (Reset peel) to stick it back on' : '<b>Grab near an edge</b> and drag across to peel · let go to ' + { back: 'stick it back', stay: 'leave it lifted', off: 'peel it off' }[PEEL.mode];
   else if (t === 'anchor') h.innerHTML = '<b>Click</b> parts that should stay <b>rigid</b> · they cancel jiggle nearby';
@@ -1952,6 +1953,7 @@ function newGoo() {
   const tw = gooTW(), th = gooTH(), k = Math.min(1, (BG.img ? 1024 : 768) / Math.max(tw, th));
   GOO.w = Math.max(1, Math.round(tw * k)); GOO.h = Math.max(1, Math.round(th * k));
   GOO.data = new Uint8Array(GOO.w * GOO.h);
+  GOO.init = false; GOO.lseed = (Math.random() * 1e6) | 0;   // same lumps for Cover all and painted goo, so they match
   if (GOO.tex) GOO.tex.dispose();
   GOO.tex = new THREE.DataTexture(GOO.data, GOO.w, GOO.h, THREE.RedFormat, THREE.UnsignedByteType);
   GOO.tex.magFilter = GOO.tex.minFilter = THREE.LinearFilter; GOO.tex.needsUpdate = true;
@@ -1967,16 +1969,17 @@ function gnoise(x, y, s) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 const gooStroke = { acc: 0 };
+function gooLevel(x, y, s) {                     // full goo thickness at a texel: lumpy, smeared
+  const sc = Math.max(GOO.w, GOO.h), u = x / sc, v = y / sc;
+  const n = gnoise(u * 7, v * 7, s) * 0.55 + gnoise(u * 19, v * 19, s + 1) * 0.3 + gnoise(u * 3 + v * 9, v * 3 - u * 2, s + 2) * 0.15;
+  return Math.round(255 * Math.min(1, 0.4 + 0.75 * n));
+}
 function gooApply(op) {
   const d = GOO.data, w = GOO.w, h = GOO.h;
+  GOO.init = true;
   if (op.k === 'clear') d.fill(0);
   else if (op.k === 'cover') {                    // hand-spread layer: thick and lumpy with smeared swirls
-    const s = op.seed, sc = Math.max(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = x / sc, v = y / sc;
-      const n = gnoise(u * 7, v * 7, s) * 0.55 + gnoise(u * 19, v * 19, s + 1) * 0.3 + gnoise(u * 3 + v * 9, v * 3 - u * 2, s + 2) * 0.15;
-      d[y * w + x] = Math.max(d[y * w + x], Math.round(255 * Math.min(1, 0.4 + 0.75 * n)));
-    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = Math.max(d[y * w + x], gooLevel(x, y, op.seed));
   } else if (op.k === 'down') gooStroke.acc = 0;
   else if (op.k === 'seg') gooSeg(op, gooStroke);
   GOO.dirty = true;
@@ -1997,8 +2000,9 @@ function gooSeg({ ax, ay, bx, by, R, add, s, seed }, state) {
       if (t >= 1) continue;
       const k = y * w + x;
       if (add) {
-        const f = (1 - t * t) ** 2 * (0.6 + 0.4 * gnoise(x / 9, y / 9, seed));
-        d[k] = Math.min(255, d[k] + Math.round(46 * f * s + 1));
+        // paint: lay down full-thickness goo (same lumps as Cover all) with a soft, slightly ragged edge
+        const e = t < 0.55 ? 1 : (1 - t) / 0.45, f = e * e * (3 - 2 * e) * (0.92 + 0.16 * gnoise(x / 11, y / 11, seed + 3));
+        d[k] = Math.max(d[k], Math.min(255, Math.round(gooLevel(x, y, seed) * f)));
         continue;
       }
       // a wipe: streaks along the stroke (like a paper towel), soft edge, goo pushed ahead of the wipe
@@ -2030,12 +2034,12 @@ function gooDo(op) {
   if (REC.on && REC.take.goo) REC.take.goo.push({ ...op, t: (performance.now() - REC.t0) / 1000 });
 }
 const gooAny = () => { const d = GOO.data; for (let i = 0; i < d.length; i += 7) if (d[i] > 8) return true; return false; };
-function gooEnsure() { if (srcImage && !busy && !gooAny()) gooDo({ k: 'cover', seed: (Math.random() * 1e6) | 0 }); }
+function gooEnsure() { if (srcImage && !busy && !GOO.init && !gooAny()) gooDo({ k: 'cover', seed: GOO.lseed }); }   // first use only, so Clear sticks
 const toGoo = (x, y) => [(x / gooTW() + 0.5) * GOO.w, (0.5 - y / gooTH()) * GOO.h];
 const gooLocal = (wx, wy) => BG.img ? [wx / BG.s, wy / BG.s] : toLocal(img, wx, wy);
 function gooDown(e, lx, ly) {
   const add = e.altKey ? GOO.wipe : !GOO.wipe;
-  drag = { mode: 'goo', add, lx, ly, seed: (Math.random() * 1e6) | 0 };
+  drag = { mode: 'goo', add, lx, ly, seed: add ? GOO.lseed : (Math.random() * 1e6) | 0 };
   gooDo({ k: 'down' });
   if (add) gooMove(lx, ly);
 }
@@ -2078,7 +2082,7 @@ function loadBgLayer(blob, keepGoo) {
       BG.group.add(BG.mesh); BG.group.add(BG.goo);
       if (gooMesh) gooMesh.visible = false;
       layoutBg(); newGoo();
-      if (!keepGoo) gooDo({ k: 'cover', seed: (Math.random() * 1e6) | 0 });
+      if (!keepGoo) gooDo({ k: 'cover', seed: GOO.lseed });
       pins.forEach(p => p.wg = null);
       $('bgLayerClear').disabled = false; updateHint();
       res();
@@ -2140,7 +2144,7 @@ $('gooMode').querySelectorAll('button').forEach(b => b.onclick = () => {
   if (srcImage && !busy) { S.tool = 'goo'; refreshTool(); }
 });
 $('gooColor').oninput = e => hex3(e.target.value, gooMat.uniforms.uCol.value);
-$('gooCover').onclick = () => { if (srcImage && !busy) gooDo({ k: 'cover', seed: (Math.random() * 1e6) | 0 }); };
+$('gooCover').onclick = () => { if (srcImage && !busy) gooDo({ k: 'cover', seed: GOO.lseed }); };
 $('gooClear').onclick = () => { if (srcImage && !busy) gooDo({ k: 'clear' }); };
 newGoo();
 
@@ -2298,7 +2302,7 @@ async function autosave() {
     const json = JSON.stringify({ scene: srcImage ? sceneState() : null, settings: settingsState() });
     if (json !== AS.json) { AS.json = json; await idbPut('state', json); }
     if (AS.maskVer !== AS.mask) { AS.mask = AS.maskVer; await idbPut('mask', { w: MASK.w, h: MASK.h, data: MASK.data.slice() }); }
-    if (GOO.ver !== AS.goo) { AS.goo = GOO.ver; await idbPut('goo', { w: GOO.w, h: GOO.h, data: GOO.data.slice() }); }
+    if (GOO.ver !== AS.goo) { AS.goo = GOO.ver; await idbPut('goo', { w: GOO.w, h: GOO.h, data: GOO.data.slice(), lseed: GOO.lseed }); }
     if (REC.take !== AS.take) { AS.take = REC.take; await idbPut('take', REC.take); }
     if (refBlob !== AS.ref) { AS.ref = refBlob; await idbPut('ref', refBlob); }
     if (BG.blob !== AS.bg) { AS.bg = BG.blob; await idbPut('bglayer', BG.blob); AS.goo = -1; }
@@ -2334,7 +2338,7 @@ async function restore() {
     setImage(im);
     if (W !== sc.W || H !== sc.H) return;
     if (mask && mask.w === MASK.w && mask.h === MASK.h) { MASK.data.set(mask.data); MASK.dirty = true; }
-    if (goo && goo.w === GOO.w && goo.h === GOO.h) { GOO.data.set(goo.data); GOO.dirty = true; }
+    if (goo && goo.w === GOO.w && goo.h === GOO.h) { GOO.data.set(goo.data); GOO.dirty = true; GOO.init = true; if (goo.lseed != null) GOO.lseed = goo.lseed; }
     for (const q of sc.pins) addPin(q.type, q.x, q.y, q);
     Object.assign(img, sc.img, { vx: 0, vy: 0 });
     prevT = snapT(); pins.forEach(resetPinPhysics);
