@@ -1020,8 +1020,12 @@ function slider(parent, { label, min, max, step, value, fmt, onInput }) {
   input.value = value; show(value);
   input.addEventListener('input', () => { show(input.value); onInput(+input.value); });
   parent.appendChild(el);
-  return { set(v) { input.value = v; show(v); }, el };
+  const api = { set(v) { input.value = v; show(v); }, el };
+  // settings sliders are autosaved; per-pin + image-scale sliders follow the selection instead
+  if (parent.id !== 'pinSliders' && parent.id !== 'scaleBox') SLIDERS[parent.id + ':' + label] = { ...api, get: () => +input.value, onInput };
+  return api;
 }
+const SLIDERS = {};
 
 // image scale (log slider so small and big sizes both get room); also Alt+wheel and [ ]
 const scaleUI = slider($('scaleBox'), { label: 'Image scale', min: -5, max: 3, step: 0.01, value: 0,
@@ -1648,16 +1652,19 @@ $('fpsSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
 /* ------------------------------------------------------------------ reference background (view only) */
 const refbg = $('refbg'); let refURL = null;
 $('refBtn').onclick = () => $('refFile').click();
-$('refFile').onchange = e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
+let refBlob = null;
+function setRef(f) {
   if (refURL) URL.revokeObjectURL(refURL);
-  refURL = URL.createObjectURL(f);
+  refBlob = f; refURL = URL.createObjectURL(f);
   refbg.style.backgroundImage = `url("${refURL}")`; applyView();
   $('refClear').disabled = false;
+}
+$('refFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) setRef(f);
 };
 $('refClear').onclick = () => {
-  refbg.style.backgroundImage = ''; applyView(); if (refURL) URL.revokeObjectURL(refURL); refURL = null; $('refClear').disabled = true;
+  refbg.style.backgroundImage = ''; applyView(); if (refURL) URL.revokeObjectURL(refURL); refURL = null; refBlob = null; $('refClear').disabled = true;
 };
 $('refFit').querySelectorAll('button').forEach(b => b.onclick = () => {
   refbg.style.backgroundSize = b.dataset.v;
@@ -1904,18 +1911,132 @@ function frame(now) {
     syncScaleUI();
     material.uniforms.uShowW.value = S.showWeights ? 1 : isPinTool() || effectiveTool() === 'brush' ? 0.55 : 0;
     material.uniforms.uShowMask.value = (effectiveTool() === 'brush' || isPinTool() || S.showWeights) && S.showPins ? 1 : 0;
-    if (MASK.dirty) { MASK.dirty = false; MASK.tex.needsUpdate = true; computeWeights(); }
+    if (MASK.dirty) { MASK.dirty = false; MASK.tex.needsUpdate = true; computeWeights(); AS.maskVer++; }
     prevT = snapT();
     if (REC.on) recSample(now);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+/* ------------------------------------------------------------------ autosave
+   Everything you set up is kept in IndexedDB (image, pins, protect paint, take, settings, reference bg),
+   so closing or reloading the tab brings it all back. Checked every second; only changed parts are written. */
+const AS = { db: null, ready: false, src: null, take: undefined, mask: -1, ref: undefined, json: '', maskVer: 0 };
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const tx = AS.db.transaction('kv', mode), st = tx.objectStore('kv'), r = fn(st);
+  tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error);
+});
+const idbPut = (k, v) => idb('readwrite', st => st.put(v, k));
+const idbGet = k => idb('readonly', st => st.get(k));
+const segVal = id => $(id).querySelector('button.on')?.dataset.v;
+const SEGS = ['throwSeg', 'peelSeg', 'refFit', 'brushMode', 'fpsSeg'];
+const FIELDS = ['tPins', 'tWeights', 'tMesh', 'tSafe', 'fmt', 'frameSel', 'bgColor', 'peelBack', 'peelInk', 'peelLeave'];
+function settingsState() {
+  const sl = {}; for (const k in SLIDERS) sl[k] = SLIDERS[k].get();
+  const seg = {}; for (const id of SEGS) seg[id] = segVal(id);
+  const f = {}; for (const id of FIELDS) { const e = $(id); f[id] = e.type === 'checkbox' ? e.checked : e.value; }
+  return { sl, seg, f, newPin: S.newPin, size: $('sizeSel').value };
+}
+function sceneState() {
+  return {
+    W, H, tool: S.tool,
+    img: { x: img.x, y: img.y, rot: img.rot, scale: img.scale },
+    view: { zoom: view.zoom, x: view.x, y: view.y, auto: view.auto },
+    pins: pins.map(p => ({ type: p.type, x: p.x, y: p.y, r: p.r, freq: p.freq, bounce: p.bounce, limL: p.limL, limR: p.limR, limU: p.limU, limD: p.limD })),
+  };
+}
+function imageBlob(src) {
+  let c = src;
+  if (!(src instanceof HTMLCanvasElement)) {
+    c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(src, 0, 0);
+  }
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+let asSaving = false;
+async function autosave() {
+  if (!AS.ready || asSaving || busy || REC.on || drag || grab) return;
+  asSaving = true;
+  try {
+    if (srcImage !== AS.src) {                    // new picture: write it once
+      const s = srcImage; AS.src = s;
+      await idbPut('image', s ? await imageBlob(s) : null);
+      AS.json = '';                                // force pins/mask for the new image
+      AS.mask = -1;
+    }
+    const json = JSON.stringify({ scene: srcImage ? sceneState() : null, settings: settingsState() });
+    if (json !== AS.json) { AS.json = json; await idbPut('state', json); }
+    if (AS.maskVer !== AS.mask) { AS.mask = AS.maskVer; await idbPut('mask', { w: MASK.w, h: MASK.h, data: MASK.data.slice() }); }
+    if (REC.take !== AS.take) { AS.take = REC.take; await idbPut('take', REC.take); }
+    if (refBlob !== AS.ref) { AS.ref = refBlob; await idbPut('ref', refBlob); }
+  } catch (err) { console.warn('autosave failed', err); }
+  asSaving = false;
+}
+function restoreSettings(st) {
+  if (!st) return;
+  for (const k in st.sl || {}) { const s = SLIDERS[k]; if (s && st.sl[k] != null) { s.set(st.sl[k]); s.onInput(st.sl[k]); } }
+  for (const id of SEGS) { const v = st.seg?.[id]; const b = v != null && [...$(id).querySelectorAll('button')].find(x => x.dataset.v === v); if (b) b.onclick(); }
+  for (const id of FIELDS) {
+    const e = $(id), v = st.f?.[id]; if (v == null) continue;
+    if (e.type === 'checkbox') { e.checked = v; e.dispatchEvent(new Event('change')); }
+    else { e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }
+  }
+  if (st.newPin) S.newPin = st.newPin;
+}
+const loadBlobImage = blob => new Promise((res, rej) => {
+  const url = URL.createObjectURL(blob), im = new Image();
+  im.onload = () => { URL.revokeObjectURL(url); res(im); };
+  im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+  im.src = url;
+});
+async function restore() {
+  const [json, blob, mask, take, ref] = await Promise.all(['state', 'image', 'mask', 'take', 'ref'].map(idbGet));
+  const st = json ? JSON.parse(json) : null;
+  restoreSettings(st?.settings);
+  if (ref) setRef(ref);
+  const sc = st?.scene;
+  if (blob && sc) {
+    const im = await loadBlobImage(blob);
+    setImage(im);
+    if (W !== sc.W || H !== sc.H) return;
+    if (mask && mask.w === MASK.w && mask.h === MASK.h) { MASK.data.set(mask.data); MASK.dirty = true; }
+    for (const q of sc.pins) addPin(q.type, q.x, q.y, q);
+    Object.assign(img, sc.img, { vx: 0, vy: 0 });
+    prevT = snapT(); pins.forEach(resetPinPhysics);
+    if (sc.view) { Object.assign(view, sc.view); needsFit = false; applyView(); }
+    if (take) REC.take = take;
+    select(null); setTool(sc.tool === 'brush' || sc.tool === 'peel' ? 'move' : sc.tool);
+    if (st.settings?.size) { refreshExportUI(); $('sizeSel').value = st.settings.size; }
+    refreshExportUI(); updateHint();
+    const h = $('hint'); h.innerHTML = '<b style="color:#8fe39b">Restored your last session</b> · upload a new image to start fresh';
+    setTimeout(updateHint, 4000);
+  }
+  // mark what's on disk as already saved
+  AS.src = srcImage; AS.take = REC.take; AS.ref = refBlob; AS.mask = AS.maskVer;
+}
+function openAutosave() {
+  let req;
+  try { req = indexedDB.open('jiggle-puppet', 1); } catch { return; }
+  $('empty').hidden = true;                        // don't flash the upload card while a save is loading
+  const showEmpty = () => { if (!srcImage) $('empty').hidden = false; };
+  req.onupgradeneeded = () => req.result.createObjectStore('kv');
+  req.onerror = () => { console.warn('autosave unavailable', req.error); showEmpty(); };
+  req.onsuccess = async () => {
+    AS.db = req.result;
+    try { await restore(); } catch (err) { console.warn('restore failed', err); }
+    showEmpty();
+    AS.ready = true;
+    setInterval(autosave, 1000);
+    addEventListener('pagehide', autosave);
+    document.addEventListener('visibilitychange', () => document.hidden && autosave());
+  };
+}
+
 appReady = true;
+openAutosave();
 refreshTool();
 refreshExportUI();
 requestAnimationFrame(frame);
-window.__jp = { S, img, get pins() { return pins; }, get jig() { return jig; } };
+window.__jp = { S, img, MASK, REC, AS, get pins() { return pins; }, get jig() { return jig; } };
 </script>
 </body>
 </html>
