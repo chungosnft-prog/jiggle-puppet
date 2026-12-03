@@ -531,7 +531,7 @@ const material = new THREE.ShaderMaterial({
       }
       c *= uFade;
       if (c.a < 0.004) discard;
-      gl_FragColor = c;
+      gl_FragColor = vec4(min(c.rgb, vec3(c.a)), c.a);   // keep premultiplied valid: rgb above alpha wraps in PNG export (cyan/white edge fringe)
     }`,
 });
 // soft shadow the lifted flap casts on whatever is underneath
@@ -573,7 +573,7 @@ const leaveMat = new THREE.ShaderMaterial({
         o = vec4(uInk * ink, ink);
       } else { float k = a * uAmt * 0.6; o = vec4(rgb * k, k); }
       if (o.a < 0.004) discard;
-      gl_FragColor = o;
+      gl_FragColor = vec4(min(o.rgb, vec3(o.a)), o.a);
     }`,
 });
 // green stencil goo: a glossy gel layer riding on the same deforming mesh, height = painted goo amount
@@ -625,7 +625,7 @@ const gooMat = new THREE.ShaderMaterial({
         float op = clamp(0.3 + 0.62 * clamp(th, 0.0, 1.0) * (0.35 + 0.65 * uOpa), 0.0, 0.95);
         a *= max(op, clamp(spec * uShine, 0.0, 1.0));
       }
-      gl_FragColor = vec4(rgb * a, a);
+      gl_FragColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);   // highlights past 1.0 would overflow at soft edges
     }`,
 });
 const wireMat = new THREE.MeshBasicMaterial({ color: 0x9fd4ff, wireframe: true, transparent: true, opacity: 0.22, depthTest: false });
@@ -2121,7 +2121,7 @@ const bgMat = new THREE.ShaderMaterial({   // same color pipeline as the subject
   transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
   uniforms: { map: { value: null } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = texture2D(map, vUv); }`,
+  fragmentShader: `uniform sampler2D map; varying vec2 vUv; void main(){ vec4 c = texture2D(map, vUv); gl_FragColor = vec4(min(c.rgb, vec3(c.a)), c.a); }`,
 });
 function layoutBg() { if (BG.img) { BG.s = Math.max(FW() / BG.w, FH() / BG.h); BG.group.scale.setScalar(BG.s); } }
 function loadBgLayer(blob, keepGoo) {
@@ -2443,7 +2443,7 @@ openAutosave();
 refreshTool();
 refreshExportUI();
 requestAnimationFrame(frame);
-window.__jp = { S, img, MASK, REC, AS, GOO, gooDo, BG, loadBgLayer, takeBegin, takeStep, takeEnd, get pins() { return pins; }, get jig() { return jig; } };
+window.__jp = { S, img, MASK, REC, AS, GOO, gooDo, BG, loadBgLayer, takeBegin, takeStep, takeEnd, material, gooMat, leaveMat, scene, applyPeel, exportRenderer, frameGroup, pinLayer, get pins() { return pins; }, get jig() { return jig; } };
 </script>
 </body>
 </html>
