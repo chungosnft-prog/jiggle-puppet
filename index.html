@@ -364,7 +364,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
         <kbd>Click</kbd><span>In pin tools: drop a pin</span>
         <kbd>Ring edge</kbd><span>Drag to resize a pin</span>
         <kbd>Wheel</kbd><span>Zoom the view (pin tools: resize pin under cursor)</span>
-        <kbd>Alt+wheel</kbd><span>Scale the image itself (or <b>[</b> <b>]</b>, or the Image scale slider)</span>
+        <kbd>Alt+wheel</kbd><span>Scale the subject (or <b>[</b> <b>]</b>, or the Subject scale slider)</span>
         <kbd>Drag empty</kbd><span>Pan the view (or middle-mouse drag)</span>
         <kbd>− = 0 F</kbd><span>Zoom out / in / 100% / fit</span>
         <kbd>Space</kbd><span>Hold for Move tool</span>
@@ -1128,7 +1128,7 @@ function slider(parent, { label, min, max, step, value, fmt, onInput }) {
 const SLIDERS = {};
 
 // image scale (log slider so small and big sizes both get room); also Alt+wheel and [ ]
-const scaleUI = slider($('scaleBox'), { label: 'Image scale', min: -5, max: 3, step: 0.01, value: 0,
+const scaleUI = slider($('scaleBox'), { label: 'Subject scale', min: -5, max: 3, step: 0.01, value: 0,
   fmt: v => { const k = 2 ** v; return `${Math.round(k * 100)}% · ${Math.round(W * k)}×${Math.round(H * k)}`; },
   onInput: v => { if (srcImage && !busy) img.scale = 2 ** v; } });
 let shownScale = -1;
