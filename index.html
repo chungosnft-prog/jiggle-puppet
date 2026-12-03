@@ -159,7 +159,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="tool" data-tool="anchor" title="Anchor pin (A)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 13a7 7 0 0014 0M8 11h8"/></svg>
         <span>Anchor pin</span><kbd>A</kbd></button>
-      <button class="tool" data-tool="wiper" title="Goo point: rides on the subject and paints goo on the background as it moves (or wipes it off) (W)">
+      <button class="tool" data-tool="wiper" title="Goo point: rides on the subject and smears the goo around as it moves (or paints / wipes) (W)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M14 19c2 0 4-1 6-3M15 14c1.5 0 3-.6 4.5-2"/></svg>
         <span>Goo point</span><kbd>W</kbd></button>
       <button class="tool" data-tool="peel" title="Peel like a sticker (K)">
@@ -271,7 +271,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <div id="pinEmpty" class="empty">No pin selected. Use the Jiggle pin tool and click the image.</div>
       <div id="pinCard" class="pincard" hidden>
         <div class="ttl"><i id="pinDot"></i><span id="pinName">Jiggle pin</span><button class="btn danger" id="delPin">Delete</button></div>
-        <div class="seg" id="ptMode" hidden><button data-v="paint" type="button">Paints goo on</button><button data-v="wipe" type="button">Wipes goo off</button></div>
+        <div class="seg" id="ptMode" hidden><button data-v="smear" type="button">Smears</button><button data-v="paint" type="button">Paints on</button><button data-v="wipe" type="button">Wipes off</button></div>
         <div id="pinSliders"></div>
       </div>
     </div>
@@ -289,7 +289,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
     <div class="sec">
       <h2>Goo</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: each point <b style="color:var(--text)">paints goo on</b> wherever it travels (or wipes it off, set per point). The <b style="color:var(--text)">Goo</b> brush (G) paints or wipes by hand; <b style="color:var(--text)">Cover all</b> fills everything. Everything done while recording ends up in the export.</p>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: Paint the goo first with the <b style="color:var(--text)">Goo</b> brush (G) or <b style="color:var(--text)">Cover all</b>, then each point <b style="color:var(--text)">smears it around</b> wherever it travels (or paints / wipes, set per point). The brush can smear and wipe by hand too. Everything done while recording ends up in the export.</p>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
         <button class="btn danger" id="bgLayerClear" type="button" disabled>Remove</button>
@@ -297,8 +297,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <input type="file" id="bgLayerFile" accept="image/*" hidden>
       <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
       <label class="toggle">Goo points active<input type="checkbox" id="tWipe" checked><span class="sw"></span></label>
-      <div class="seg" id="gooMode"><button data-v="wipe" class="on" type="button">Wipe</button><button data-v="add" type="button">Paint goo</button></div>
+      <div class="seg" id="gooMode"><button data-v="add" class="on" type="button">Paint goo</button><button data-v="smear" type="button">Smear</button><button data-v="wipe" type="button">Wipe</button></div>
       <div id="gooSliders"></div>
+      <h2 style="margin-top:6px">Smear</h2>
+      <div id="smearSliders"></div>
       <label class="field">Goo color<input type="color" id="gooColor" value="#2fcf6a"></label>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" id="gooCover" type="button">Cover all</button>
@@ -701,8 +703,8 @@ const circleGeo = (() => {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
 })();
 const dotGeo = new THREE.CircleGeometry(1, 28);
-const COL = { jiggle: 0xff4fa3, anchor: 0xffd23f, wiper: 0x5dff8a, wipe: 0x3fe0ff, sel: 0xffffff };
-const pinCol = p => p.type === 'wiper' && p.mode === 'wipe' ? COL.wipe : COL[p.type];
+const COL = { jiggle: 0xff4fa3, anchor: 0xffd23f, wiper: 0x5dff8a, wipe: 0x3fe0ff, paint: 0xc8ff3c, sel: 0xffffff };
+const pinCol = p => p.type !== 'wiper' ? COL[p.type] : p.mode === 'wipe' ? COL.wipe : p.mode === 'paint' ? COL.paint : COL.wiper;
 
 function makePinVis(p) {
   const color = pinCol(p);
@@ -733,7 +735,7 @@ function addPin(type, x, y, opts = {}) {
     freq: opts.freq ?? S.newPin.freq,
     bounce: opts.bounce ?? S.newPin.bounce,
     limL: opts.limL ?? 1, limR: opts.limR ?? 1, limU: opts.limU ?? 1, limD: opts.limD ?? 1,
-    mode: opts.mode ?? (type === 'wiper' ? S.newPin.ptMode || 'paint' : undefined),
+    mode: opts.mode ?? (type === 'wiper' ? S.newPin.ptMode || 'smear' : undefined),
     px: 0, py: 0, vx: 0, vy: 0, dlx: 0, dly: 0, tx: 0, ty: 0,
   };
   makePinVis(p);
@@ -1167,11 +1169,11 @@ function syncPinUI() {
   $('pinEmpty').hidden = !!selected; $('pinCard').hidden = !selected;
   if (!selected) return;
   const wiper = selected.type === 'wiper', anchor = selected.type === 'anchor' || wiper;
-  const wipes = wiper && selected.mode === 'wipe';
+  const pm = wiper ? (selected.mode || 'smear') : null;
   $('pinName').textContent = wiper ? 'Goo point · radius = brush width' : anchor ? 'Anchor pin' : 'Jiggle pin';
-  $('pinDot').style.background = wiper ? (wipes ? '#3fe0ff' : '#5dff8a') : anchor ? 'var(--yellow)' : 'var(--pink)';
+  $('pinDot').style.background = wiper ? '#' + pinCol(selected).toString(16).padStart(6, '0') : anchor ? 'var(--yellow)' : 'var(--pink)';
   $('ptMode').hidden = !wiper;
-  $('ptMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === (wipes ? 'wipe' : 'paint')));
+  $('ptMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === pm));
   const inp = pinUI.r.el.querySelector('input'); inp.max = Math.round(Math.max(W, H) * 0.8);
   pinUI.r.set(Math.round(selected.r));
   pinUI.freq.el.hidden = pinUI.bounce.el.hidden = anchor;
@@ -1200,11 +1202,12 @@ function updateHint() {
   if (REC.on) { h.innerHTML = '<b style="color:#ff8080">● Recording</b> · drag, throw, poke, jolt · <b>Enter</b> stops'; return; }
   if (!srcImage) h.innerHTML = '';
   else if (t === 'jiggle') h.innerHTML = '<b>Click</b> the squishy parts to add jiggle pins · drag the selected ring\'s edge or scroll to resize';
-  else if (t === 'wiper') h.innerHTML = BG.img ? '<b>Click</b> the subject where it should paint goo on (a hand, a spatula…) · ring = brush width · paint / wipe per point in Selected pin'
+  else if (t === 'wiper') h.innerHTML = BG.img ? '<b>Click</b> the subject where it should smear the goo (a finger, a hand…) · ring = brush width · smear / paint / wipe per point in Selected pin'
     : 'Load a <b>goo background</b> in the Goo panel first, then click the subject to add goo points';
-  else if (t === 'goo') h.innerHTML = GOO.wipe && !gooAny() ? 'No goo yet · switch to <b>Paint goo</b> (or hold <b>Alt</b>) or hit <b>Cover all</b>'
-    : GOO.wipe ? '<b>Drag</b> to wipe the goo off · <b>Alt</b> paints goo · Cover all / Clear in the Goo panel'
-    : '<b>Paint</b> goo where you want it · <b>Alt</b> wipes · Clear in the Goo panel starts from nothing';
+  else if (t === 'goo') h.innerHTML = GOO.mode !== 'add' && !gooAny() ? 'No goo yet · switch to <b>Paint goo</b> (or hold <b>Alt</b>) or hit <b>Cover all</b>'
+    : GOO.mode === 'wipe' ? '<b>Drag</b> to wipe the goo off · <b>Alt</b> paints goo · Cover all / Clear in the Goo panel'
+    : GOO.mode === 'smear' ? '<b>Drag</b> to smear the goo around · <b>Alt</b> paints goo'
+    : '<b>Paint</b> goo where you want it · <b>Alt</b> wipes · then let goo points smear it around';
   else if (t === 'brush') h.innerHTML = '<b>Paint</b> over parts that must stay still · <b>Alt</b> erases · size in the Protect panel';
   else if (t === 'peel') h.innerHTML = peel.done ? 'Peeled off · press <b>U</b> (Reset peel) to stick it back on' : '<b>Grab near an edge</b> and drag across to peel · let go to ' + { back: 'stick it back', stay: 'leave it lifted', off: 'peel it off' }[PEEL.mode];
   else if (t === 'anchor') h.innerHTML = '<b>Click</b> parts that should stay <b>rigid</b> · they cancel jiggle nearby';
@@ -1942,7 +1945,7 @@ function moveBrushCursor(e) {
   c.style.left = (e.clientX - r.left) + 'px'; c.style.top = (e.clientY - r.top) + 'px';
   c.style.width = c.style.height = (tl === 'goo' ? GOO.size : MASK.size) + 'px';
   c.classList.toggle('goo', tl === 'goo');
-  c.classList.toggle('erase', tl === 'goo' ? (e.altKey ? GOO.wipe : !GOO.wipe) : e.altKey || MASK.erase);
+  c.classList.toggle('erase', tl === 'goo' ? (e.altKey ? GOO.mode === 'add' : GOO.mode === 'wipe') : e.altKey || MASK.erase);
 }
 canvas.addEventListener('pointerleave', () => { $('brushCursor').style.display = 'none'; });
 slider($('brushSliders'), { label: 'Brush size', min: 4, max: 300, step: 1, value: MASK.size, fmt: v => v + ' px', onInput: v => MASK.size = v });
@@ -1959,7 +1962,7 @@ newMask();
 /* ------------------------------------------------------------------ goo (green stencil gel you wipe off)
    GOO.data = goo amount per texel (0..255) over the image. Every change goes through gooDo(op) so it can be
    logged into the take and replayed exactly in exports: cover / clear / down (new stroke) / seg (one drag step). */
-var GOO = { w: 1, h: 1, data: new Uint8Array(1), tex: null, dirty: false, ver: 0, wipe: true, size: 90, strength: 0.55, seed: 1 };
+var GOO = { w: 1, h: 1, data: new Uint8Array(1), tex: null, dirty: false, ver: 0, mode: 'add', size: 90, strength: 0.55, seed: 1 };
 const gooTW = () => BG.img ? BG.w : W, gooTH = () => BG.img ? BG.h : H;
 function newGoo() {
   const tw = gooTW(), th = gooTH(), k = Math.min(1, (BG.img ? 1024 : 768) / Math.max(tw, th));
@@ -1992,16 +1995,17 @@ function gooApply(op) {
   if (op.k === 'clear') d.fill(0);
   else if (op.k === 'cover') {                    // hand-spread layer: thick and lumpy with smeared swirls
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = Math.max(d[y * w + x], gooLevel(x, y, op.seed));
-  } else if (op.k === 'down') gooStroke.acc = 0;
+  } else if (op.k === 'down') { gooStroke.acc = 0; gooStroke.buf = null; }
   else if (op.k === 'seg') gooSeg(op, gooStroke);
   GOO.dirty = true;
 }
 // stamps go down at a fixed spacing along the path (state.acc carries the distance since the last one),
 // so the wipe is the same whether the motion arrives in many small steps or a few big ones
-function gooSeg({ ax, ay, bx, by, R, add, s, seed }, state) {
+function gooSeg({ ax, ay, bx, by, R, add, smear, s, seed }, state) {
   const d = GOO.data, w = GOO.w, h = GOO.h;
   let dx = bx - ax, dy = by - ay; const len = Math.hypot(dx, dy);
   if (len > 1e-3) { dx /= len; dy /= len; } else if (add) { dx = 1; dy = 0; } else return;
+  if (smear) { smearSeg(ax, ay, bx, by, len, dx, dy, R, s, seed, state); return; }
   const step = Math.max(0.75, R * 0.22), push = Math.max(1, Math.round(R * 0.25));
   const stamp = (cx, cy) => {
     const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(w - 1, Math.ceil(cx + R));
@@ -2041,6 +2045,42 @@ function gooSeg({ ax, ay, bx, by, R, add, s, seed }, state) {
   while (need <= len) { stamp(ax + dx * need, ay + dy * need); need += step; }
   state.acc = len - (need - step);
 }
+// smear = smudge: the brush carries a little patch of goo; each stamp lays some of the carried goo down
+// and picks up some of what's there, so goo gets dragged along the path, thins out and leaves streaks
+var SMEAR = { lay: 0.6, pick: 0.12, thin: 0.02, streak: 0.3 };
+function smearSeg(ax, ay, bx, by, len, dx, dy, R, s, seed, state) {
+  const d = GOO.data, w = GOO.w, h = GOO.h, r = Math.ceil(R), n = 2 * r + 1;
+  if (!state.buf || state.bn !== n) { state.buf = null; state.bn = n; }
+  // amounts are per half brush-width travelled, so the smear looks the same at any brush size / spacing
+  const step = Math.max(0.75, R * 0.15), kk = step / (R * 0.5), per = v => 1 - Math.pow(1 - v, kk);
+  const lay = per(SMEAR.lay), pick = per(SMEAR.pick), thin = per(SMEAR.thin), streak = SMEAR.streak;
+  const stamp = (cx, cy) => {
+    const ix = Math.round(cx), iy = Math.round(cy);
+    if (!state.buf) {                     // first touch: load the brush with what's under it
+      state.buf = new Float32Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = ix - r + i, y = iy - r + j;
+        state.buf[j * n + i] = x >= 0 && y >= 0 && x < w && y < h ? d[y * w + x] : 0;
+      }
+      return;
+    }
+    const buf = state.buf;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const ox = i - r, oy = j - r, t = Math.hypot(ox, oy) / R;
+      if (t >= 1) continue;
+      const x = ix + ox, y = iy + oy, bi = j * n + i;
+      if (x < 0 || y < 0 || x >= w || y >= h) { buf[bi] *= 1 - pick; continue; }
+      const k = y * w + x, cur = d[k], b = buf[bi] * (1 - thin);
+      const across = -oy * dx + ox * dy;
+      const f = (1 - t * t) ** 2 * lay * (1 - streak + streak * gnoise(across / 2.5, 1.5, seed));   // finger-ish streaks
+      d[k] = Math.max(0, Math.min(255, Math.round(cur + (b - cur) * f)));
+      buf[bi] = b + (cur - b) * pick;
+    }
+  };
+  let need = step - Math.min(step, state.acc || 0);
+  while (need <= len) { stamp(ax + dx * need, ay + dy * need); need += step; }
+  state.acc = len - (need - step);
+}
 function gooDo(op) {
   gooApply(op);
   if (REC.on && REC.take.goo) REC.take.goo.push({ ...op, t: (performance.now() - REC.t0) / 1000 });
@@ -2049,15 +2089,15 @@ const gooAny = () => { const d = GOO.data; for (let i = 0; i < d.length; i += 7)
 const toGoo = (x, y) => [(x / gooTW() + 0.5) * GOO.w, (0.5 - y / gooTH()) * GOO.h];
 const gooLocal = (wx, wy) => BG.img ? [wx / BG.s, wy / BG.s] : toLocal(img, wx, wy);
 function gooDown(e, lx, ly) {
-  const add = e.altKey ? GOO.wipe : !GOO.wipe;
-  drag = { mode: 'goo', add, lx, ly, seed: add ? GOO.lseed : (Math.random() * 1e6) | 0 };
+  const m = e.altKey ? (GOO.mode === 'add' ? 'wipe' : 'add') : GOO.mode, add = m === 'add';
+  drag = { mode: 'goo', add, smear: m === 'smear', lx, ly, seed: add ? GOO.lseed : (Math.random() * 1e6) | 0 };
   gooDo({ k: 'down' });
   if (add) gooMove(lx, ly);
 }
 function gooMove(px, py) {
   const R = Math.max(1, GOO.size / 2 / (view.zoom * (BG.img ? BG.s : img.scale)) * GOO.w / gooTW());
   const [ax, ay] = toGoo(drag.lx, drag.ly), [bx, by] = toGoo(px, py);
-  gooDo({ k: 'seg', ax: +ax.toFixed(2), ay: +ay.toFixed(2), bx: +bx.toFixed(2), by: +by.toFixed(2), R: +R.toFixed(2), add: drag.add, s: GOO.strength, seed: drag.seed });
+  gooDo({ k: 'seg', ax: +ax.toFixed(2), ay: +ay.toFixed(2), bx: +bx.toFixed(2), by: +by.toFixed(2), R: +R.toFixed(2), add: drag.add, smear: drag.smear, s: GOO.strength, seed: drag.seed });
   drag.lx = px; drag.ly = py;
 }
 /* goo background layer: an exported image behind the subject that carries the goo */
@@ -2136,10 +2176,10 @@ function wipersStep(path) {             // path: image transforms to sweep throu
       const [wx, wy] = toWorld(T, lx, ly), g = toGoo(wx / BG.s, wy / BG.s);
       if (p.wg) {
         const R = Math.max(1, p.r * T.scale / BG.s * GOO.w / BG.w);
-        const paint = p.mode !== 'wipe';
-        gooSeg({ ax: p.wg[0], ay: p.wg[1], bx: g[0], by: g[1], R, add: paint, s: GOO.strength, seed: paint ? GOO.lseed : p.id * 7919 + 13 }, p);
+        const m = p.mode || 'smear', paint = m === 'paint';
+        gooSeg({ ax: p.wg[0], ay: p.wg[1], bx: g[0], by: g[1], R, add: paint, smear: m === 'smear', s: GOO.strength, seed: paint ? GOO.lseed : p.id * 7919 + 13 }, p);
         any = true;
-      } else p.acc = 0;
+      } else { p.acc = 0; p.buf = null; }
       p.wg = g;
     }
   }
@@ -2149,8 +2189,13 @@ slider($('gooSliders'), { label: 'Brush size', min: 10, max: 400, step: 1, value
 slider($('gooSliders'), { label: 'Wipe strength', min: 0.1, max: 1, step: 0.01, value: GOO.strength, fmt: v => Math.round(v * 100) + '%', onInput: v => GOO.strength = v });
 slider($('gooSliders'), { label: 'Goo thickness', min: 0, max: 1, step: 0.01, value: gooMat.uniforms.uOpa.value, fmt: v => Math.round(v * 100) + '%', onInput: v => gooMat.uniforms.uOpa.value = v });
 slider($('gooSliders'), { label: 'Shine', min: 0, max: 1.5, step: 0.01, value: gooMat.uniforms.uShine.value, fmt: v => Math.round(v * 100) + '%', onInput: v => gooMat.uniforms.uShine.value = v });
+const pc = v => Math.round(v * 100) + '%';
+slider($('smearSliders'), { label: 'Smear strength', min: 0.05, max: 1, step: 0.01, value: SMEAR.lay, fmt: pc, onInput: v => SMEAR.lay = v });
+slider($('smearSliders'), { label: 'Pickup (low = drags goo further)', min: 0.03, max: 0.9, step: 0.01, value: SMEAR.pick, fmt: pc, onInput: v => SMEAR.pick = v });
+slider($('smearSliders'), { label: 'Thinning (goo used up as it drags)', min: 0, max: 0.15, step: 0.005, value: SMEAR.thin, fmt: v => (v * 100).toFixed(1) + '%', onInput: v => SMEAR.thin = v });
+slider($('smearSliders'), { label: 'Streaks', min: 0, max: 1, step: 0.01, value: SMEAR.streak, fmt: pc, onInput: v => SMEAR.streak = v });
 $('gooMode').querySelectorAll('button').forEach(b => b.onclick = () => {
-  GOO.wipe = b.dataset.v === 'wipe';
+  GOO.mode = b.dataset.v;
   $('gooMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   if (srcImage && !busy) { S.tool = 'goo'; refreshTool(); }
 });
@@ -2286,7 +2331,7 @@ function settingsState() {
 }
 function sceneState() {
   return {
-    W, H, tool: S.tool,
+    W, H, tool: S.tool, sv: 2,
     img: { x: img.x, y: img.y, rot: img.rot, scale: img.scale },
     view: { zoom: view.zoom, x: view.x, y: view.y, auto: view.auto },
     pins: pins.map(p => ({ type: p.type, x: p.x, y: p.y, r: p.r, freq: p.freq, bounce: p.bounce, limL: p.limL, limR: p.limR, limU: p.limU, limD: p.limD, mode: p.mode })),
@@ -2350,7 +2395,7 @@ async function restore() {
     if (W !== sc.W || H !== sc.H) return;
     if (mask && mask.w === MASK.w && mask.h === MASK.h) { MASK.data.set(mask.data); MASK.dirty = true; }
     if (goo && goo.w === GOO.w && goo.h === GOO.h) { GOO.data.set(goo.data); GOO.dirty = true; GOO.init = true; if (goo.lseed != null) GOO.lseed = goo.lseed; }
-    for (const q of sc.pins) addPin(q.type, q.x, q.y, q);
+    for (const q of sc.pins) { if (!sc.sv && q.type === 'wiper' && q.mode === 'paint') q.mode = 'smear'; addPin(q.type, q.x, q.y, q); }   // points were 'paint' by default before smear existed
     Object.assign(img, sc.img, { vx: 0, vy: 0 });
     prevT = snapT(); pins.forEach(resetPinPhysics);
     if (sc.view) { Object.assign(view, sc.view); needsFit = false; applyView(); }
