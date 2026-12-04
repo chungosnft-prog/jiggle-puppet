@@ -74,6 +74,8 @@ button{font:inherit;color:inherit}
 .tool[data-tool=anchor].active svg{color:var(--yellow)}
 .tool[data-tool=peel].active svg{color:var(--blue)}
 .tool[data-tool=brush].active svg{color:#7ee2a8}
+.tool[data-tool=vomit].active svg{color:#e0c341}
+#vomHold.on{background:#e0c341;color:#111}
 #brushCursor{position:absolute;z-index:4;pointer-events:none;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #000a,inset 0 0 0 1px #000a;display:none;transform:translate(-50%,-50%)}
 #brushCursor.erase{border-style:dashed}
 #brushCursor.goo{border-color:#7dffa8}
@@ -130,6 +132,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .toggle input:checked + .sw{background:var(--pink)}
 .toggle input:checked + .sw::after{left:15px;background:#fff}
 .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px;margin-bottom:12px}
+.seg[hidden]{display:none}
 .seg button{flex:1;border:0;background:transparent;padding:6px 4px;border-radius:6px;cursor:pointer;color:var(--mute);font-weight:500}
 .seg button.on{background:#ffffff14;color:var(--text)}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;color:var(--mute);font-size:12px}
@@ -162,6 +165,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="tool" data-tool="wiper" title="Goo point: rides on the subject and smears the goo around as it moves (or paints / wipes) (W)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M14 19c2 0 4-1 6-3M15 14c1.5 0 3-.6 4.5-2"/></svg>
         <span>Goo point</span><kbd>W</kbd></button>
+      <button class="tool" data-tool="vomit" title="Vomit emitter: rides on the subject, click-drag to aim, hold X to spew (E)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="3"/><path d="M9 8c4 0 7 2 8.5 6M10 10.5c2.5.5 4.5 2.5 5 5.5"/><circle cx="18" cy="19" r="1.6" fill="currentColor"/><circle cx="14" cy="20" r="1" fill="currentColor"/></svg>
+        <span>Vomit</span><kbd>E</kbd></button>
       <button class="tool" data-tool="peel" title="Peel like a sticker (K)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v9l-7 7H4z"/><path d="M20 13h-5a2 2 0 00-2 2v5"/></svg>
         <span>Peel</span><kbd>K</kbd></button>
@@ -219,13 +225,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
     </div>
 
-    <div class="sec" data-tools="jiggle anchor wiper">
+    <div class="sec" data-tools="jiggle anchor wiper vomit">
       <h2>Selected pin</h2>
       <div id="pinEmpty" class="empty">No pin selected. Use the Jiggle pin tool and click the image.</div>
       <div id="pinCard" class="pincard" hidden>
         <div class="ttl"><i id="pinDot"></i><span id="pinName">Jiggle pin</span><button class="btn danger" id="delPin">Delete</button></div>
         <div class="seg" id="ptMode" hidden><button data-v="smear" type="button">Smears</button><button data-v="paint" type="button">Paints on</button><button data-v="wipe" type="button">Wipes off</button></div>
         <div id="pinSliders"></div>
+        <div id="vomPinSliders" hidden></div>
       </div>
     </div>
 
@@ -242,6 +249,22 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
         <button class="btn" id="gooCover" type="button">Cover all</button>
         <button class="btn danger" id="gooClear" type="button">Clear</button>
       </div>
+    </div>
+
+    <div class="sec" data-tools="vomit">
+      <h2>Vomit</h2>
+      <p class="empty" style="font-size:12px;padding-bottom:10px"><b style="color:var(--text)">Click-drag</b> on the subject from the mouth outward to place an emitter and aim it (drag its ring to re-aim). It rides on the subject, so swinging it flings the stream. <b style="color:var(--text)">Hold X</b> (or the button) to spew; while recording, the spew timing goes into the take.</p>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="vomHold" type="button">Hold to spew</button>
+        <button class="btn danger" id="vomClear" type="button" style="flex:0 0 auto">Clear vomit</button>
+      </div>
+      <label class="toggle">Always spewing<input type="checkbox" id="vomAlways"><span class="sw"></span></label>
+      <label class="toggle">Floor (puddles)<input type="checkbox" id="vomFloor" checked><span class="sw"></span></label>
+      <div class="row" style="gap:10px;margin:4px 0 8px">
+        <label class="field" style="flex:1">Liquid<input type="color" id="vomColor" value="#c9b445"></label>
+        <label class="field" style="flex:1">Chunks<input type="color" id="vomChunk" value="#b0703a"></label>
+      </div>
+      <div id="vomSliders"></div>
     </div>
 
     <div class="sec" data-tools="brush">
@@ -326,11 +349,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <label class="field">Size<select id="sizeSel"></select></label>
       <label class="field">Layers<select id="layerSel">
         <option value="all">Everything</option>
-        <option value="each">Each layer separately (bg, goo, subject)</option>
+        <option value="each">Each layer separately (bg, goo, subject, vomit)</option>
         <option value="bg">Background only</option>
         <option value="goo">Goo only</option>
         <option value="subject">Subject only</option>
         <option value="nogoo">Everything but the goo</option>
+        <option value="vomit">Vomit only</option>
       </select></label>
       <label class="field">Frame<select id="frameSel">
         <option value="stage">Whole stage (as seen)</option>
@@ -710,7 +734,7 @@ const circleGeo = (() => {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
 })();
 const dotGeo = new THREE.CircleGeometry(1, 28);
-const COL = { jiggle: 0xff4fa3, anchor: 0xffd23f, wiper: 0x5dff8a, wipe: 0x3fe0ff, paint: 0xc8ff3c, sel: 0xffffff };
+const COL = { jiggle: 0xff4fa3, anchor: 0xffd23f, wiper: 0x5dff8a, wipe: 0x3fe0ff, paint: 0xc8ff3c, vomit: 0xe0c341, sel: 0xffffff };
 const pinCol = p => p.type !== 'wiper' ? COL[p.type] : p.mode === 'wipe' ? COL.wipe : p.mode === 'paint' ? COL.paint : COL.wiper;
 
 function makePinVis(p) {
@@ -738,13 +762,14 @@ function addPin(type, x, y, opts = {}) {
   const m = Math.max(W, H);
   const p = {
     id: pinSeq++, type, x, y,
-    r: opts.r ?? (type === 'anchor' ? S.newPin.anchorFrac : type === 'wiper' ? (S.newPin.wiperFrac ?? 0.06) : S.newPin.rFrac) * m,
+    r: opts.r ?? (type === 'anchor' ? S.newPin.anchorFrac : type === 'wiper' ? (S.newPin.wiperFrac ?? 0.06) : type === 'vomit' ? (S.newPin.vomitFrac ?? 0.035) : S.newPin.rFrac) * m,
     freq: opts.freq ?? S.newPin.freq,
     bounce: opts.bounce ?? S.newPin.bounce,
     limL: opts.limL ?? 1, limR: opts.limR ?? 1, limU: opts.limU ?? 1, limD: opts.limD ?? 1,
     mode: opts.mode ?? (type === 'wiper' ? S.newPin.ptMode || 'smear' : undefined),
     px: 0, py: 0, vx: 0, vy: 0, dlx: 0, dly: 0, tx: 0, ty: 0,
   };
+  if (type === 'vomit') { p.vo = { ...VOM_DEF, ...(S.newPin.vo || {}), ...(opts.vo || {}) }; vomPinInit(p); }
   makePinVis(p);
   pins.push(p);
   resetPinPhysics(p);
@@ -921,7 +946,7 @@ function updatePinVisuals() {
     const col = sel ? COL.sel : pinCol(p);
     v.ringMat.color.setHex(col); v.dotMat.color.setHex(col);
     v.ringMat.opacity = sel ? 0.95 : editing ? 0.55 : 0.18;
-    const mx = p.x + p.dlx, my = p.y + p.dly, wp = p.type === 'wiper';
+    const mx = p.x + p.dlx, my = p.y + p.dly, wp = p.type === 'wiper' || p.type === 'vomit';
     v.ring.position.set(wp ? mx : p.x, wp ? my : p.y, 0); v.ring.scale.setScalar(p.r);
     v.ring2.position.set(wp ? mx : p.x, wp ? my : p.y, 0); v.ring2.scale.setScalar(p.r + px);
     if (wp) v.ringMat.opacity = Math.max(v.ringMat.opacity, 0.5);
@@ -938,7 +963,11 @@ function updatePinVisuals() {
       v.box.geometry.attributes.position.array.set([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0, x0, y0, 0]);
       v.box.geometry.attributes.position.needsUpdate = true;
     }
-    if (moved) {
+    if (p.type === 'vomit') {             // aim line: where the stream goes
+      const a = v.link.geometry.attributes.position.array, an = p.vo.ang * Math.PI / 180, L = p.r + 46 * px;
+      a[0] = mx; a[1] = my; a[3] = mx + Math.cos(an) * L; a[4] = my + Math.sin(an) * L;
+      v.link.geometry.attributes.position.needsUpdate = true; v.link.visible = true;
+    } else if (moved) {
       const a = v.link.geometry.attributes.position.array;
       a[0] = p.x; a[1] = p.y; a[3] = mx; a[4] = my; v.link.geometry.attributes.position.needsUpdate = true;
     }
@@ -946,7 +975,7 @@ function updatePinVisuals() {
 }
 
 /* ------------------------------------------------------------------ input */
-const isPinTool = () => !S.space && (S.tool === 'jiggle' || S.tool === 'anchor' || S.tool === 'wiper');
+const isPinTool = () => !S.space && (S.tool === 'jiggle' || S.tool === 'anchor' || S.tool === 'wiper' || S.tool === 'vomit');
 const effectiveTool = () => S.space ? 'move' : S.tool;
 const isPeelTool = () => effectiveTool() === 'peel';
 let drag = null;
@@ -991,9 +1020,9 @@ canvas.addEventListener('pointerdown', e => {
   if (effectiveTool() === 'goo' && e.button === 0) { gooDown(e, ...gooLocal(wx, wy)); return; }
 
   if (isPinTool()) {
-    if (hit && hit.part === 'ring') { select(hit.pin); drag = { mode: 'radius', pin: hit.pin }; }
+    if (hit && hit.part === 'ring') { select(hit.pin); drag = { mode: hit.pin.type === 'vomit' ? 'aim' : 'radius', pin: hit.pin }; }
     else if (hit) { select(hit.pin); drag = { mode: 'pin', pin: hit.pin, ox: hit.pin.x - lx, oy: hit.pin.y - ly }; }
-    else if (insideImage(lx, ly)) { const p = addPin(tool, lx, ly); select(p); drag = { mode: 'pin', pin: p, ox: 0, oy: 0 }; }
+    else if (insideImage(lx, ly)) { const p = addPin(tool, lx, ly); select(p); drag = { mode: tool === 'vomit' ? 'aim' : 'pin', pin: p, ox: 0, oy: 0 }; }
     else select(null);
   } else {
     if (hit && hit.pin.type === 'jiggle' && !e.shiftKey) {
@@ -1037,6 +1066,9 @@ canvas.addEventListener('pointermove', e => {
     drag.pin.x = lx + drag.ox; drag.pin.y = ly + drag.oy; resetPinPhysics(drag.pin); computeWeights();
   } else if (drag.mode === 'radius') {
     drag.pin.r = Math.max(4, Math.hypot(lx - drag.pin.x, ly - drag.pin.y)); computeWeights(); syncPinUI();
+  } else if (drag.mode === 'aim') {        // vomit emitter: point the stream from the mouth toward the pointer
+    const p = drag.pin, dx = lx - (p.x + p.dlx), dy = ly - (p.y + p.dly);
+    if (Math.hypot(dx, dy) * img.scale * view.zoom > 6) { p.vo.ang = Math.round(Math.atan2(dy, dx) * 180 / Math.PI); syncPinUI(); }
   }
 });
 function endDrag(e) {
@@ -1047,7 +1079,7 @@ function endDrag(e) {
     const sp = Math.hypot(img.vx, img.vy), max = 4000;
     if (sp > max) { img.vx *= max / sp; img.vy *= max / sp; }
   }
-  if (drag.mode === 'pin' || drag.mode === 'radius') rememberDefaults(drag.pin);
+  if (drag.mode === 'pin' || drag.mode === 'radius' || drag.mode === 'aim') rememberDefaults(drag.pin);
   if (drag.mode === 'peel') peel.dragging = false;
   grab = null; drag = null;
   if (e) updateCursor(hitPin(...worldFromEvent(e)));
@@ -1077,7 +1109,7 @@ let hoverEmpty = false;
 function updateCursor(hit) {
   const tl = effectiveTool();
   if ((tl === 'brush' || tl === 'goo') && (!drag || drag.mode === 'paint' || drag.mode === 'goo')) { canvas.style.cursor = 'crosshair'; return; }
-  if (drag) { canvas.style.cursor = drag.mode === 'image' || drag.mode === 'grab' || drag.mode === 'pan' || drag.mode === 'peel' ? 'grabbing' : drag.mode === 'radius' ? 'nwse-resize' : drag.mode === 'rotate' ? 'alias' : 'move'; return; }
+  if (drag) { canvas.style.cursor = drag.mode === 'image' || drag.mode === 'grab' || drag.mode === 'pan' || drag.mode === 'peel' ? 'grabbing' : drag.mode === 'radius' ? 'nwse-resize' : drag.mode === 'aim' ? 'crosshair' : drag.mode === 'rotate' ? 'alias' : 'move'; return; }
   if (!hit && hoverEmpty && !isPinTool()) { canvas.style.cursor = 'default'; return; }
   if (hit) { canvas.style.cursor = hit.part === 'ring' ? 'nwse-resize' : isPinTool() ? 'move' : hit.pin.type === 'jiggle' ? 'grab' : 'default'; return; }
   canvas.style.cursor = isPinTool() ? 'crosshair' : 'grab';
@@ -1089,6 +1121,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) return;
   if (k === 'enter') { e.preventDefault(); if (player) player.stop = true; else if (!busy) REC.on ? stopRec() : startRec(); return; }
+  if (k === 'x') { VOM.key = true; e.preventDefault(); return; }
   if (busy) return;
   if (k === ' ') { if (!S.space) { S.space = true; refreshTool(); } e.preventDefault(); }
   else if (k === 'v') setTool('move');
@@ -1098,6 +1131,7 @@ addEventListener('keydown', e => {
   else if (k === 'b') setTool('brush');
   else if (k === 'g') setTool('goo');
   else if (k === 'w') setTool('wiper');
+  else if (k === 'e') setTool('vomit');
   else if (k === '[') nudgeScale(1 / 1.1);
   else if (k === ']') nudgeScale(1.1);
   else if (k === 'u') resetPeel();
@@ -1111,8 +1145,8 @@ addEventListener('keydown', e => {
   else if (k === 'f') fitView();
   else if ((k === 'delete' || k === 'backspace') && selected) { removePin(selected); e.preventDefault(); }
 });
-addEventListener('keyup', e => { if (e.key === ' ') { S.space = false; refreshTool(); } });
-addEventListener('blur', () => { S.space = false; refreshTool(); });
+addEventListener('keyup', e => { if (e.key === ' ') { S.space = false; refreshTool(); } if (e.key.toLowerCase() === 'x') VOM.key = false; });
+addEventListener('blur', () => { S.space = false; VOM.key = VOM.btn = false; refreshTool(); });
 
 /* ------------------------------------------------------------------ UI */
 const $ = id => document.getElementById(id);
@@ -1126,7 +1160,7 @@ function slider(parent, { label, min, max, step, value, fmt, onInput }) {
   parent.appendChild(el);
   const api = { set(v) { input.value = v; show(v); }, el };
   // settings sliders are autosaved; per-pin + image-scale sliders follow the selection instead
-  if (parent.id !== 'pinSliders' && parent.id !== 'scaleBox') SLIDERS[parent.id + ':' + label] = { ...api, get: () => +input.value, onInput };
+  if (parent.id !== 'pinSliders' && parent.id !== 'scaleBox' && parent.id !== 'vomPinSliders') SLIDERS[parent.id + ':' + label] = { ...api, get: () => +input.value, onInput };
   return api;
 }
 const SLIDERS = {};
@@ -1169,20 +1203,24 @@ function rememberDefaults(p) {
   const m = Math.max(W, H);
   if (p.type === 'anchor') S.newPin.anchorFrac = p.r / m;
   else if (p.type === 'wiper') S.newPin.wiperFrac = p.r / m;
+  else if (p.type === 'vomit') { S.newPin.vomitFrac = p.r / m; S.newPin.vo = { ...p.vo }; }
   else { S.newPin.rFrac = p.r / m; S.newPin.freq = p.freq; S.newPin.bounce = p.bounce; }
 }
 function select(p) { selected = p; syncPinUI(); }
 function syncPinUI() {
   $('pinEmpty').hidden = !!selected; $('pinCard').hidden = !selected;
   if (!selected) return;
-  const wiper = selected.type === 'wiper', anchor = selected.type === 'anchor' || wiper;
+  const vomit = selected.type === 'vomit', wiper = selected.type === 'wiper', anchor = selected.type === 'anchor' || wiper || vomit;
   const pm = wiper ? (selected.mode || 'smear') : null;
-  $('pinName').textContent = wiper ? 'Goo point · radius = brush width' : anchor ? 'Anchor pin' : 'Jiggle pin';
-  $('pinDot').style.background = wiper ? '#' + pinCol(selected).toString(16).padStart(6, '0') : anchor ? 'var(--yellow)' : 'var(--pink)';
+  $('pinName').textContent = vomit ? 'Vomit emitter · drag the ring to aim' : wiper ? 'Goo point · radius = brush width' : anchor ? 'Anchor pin' : 'Jiggle pin';
+  $('pinDot').style.background = wiper || vomit ? '#' + pinCol(selected).toString(16).padStart(6, '0') : anchor ? 'var(--yellow)' : 'var(--pink)';
+  $('vomPinSliders').hidden = !vomit;
+  if (vomit) for (const k in vomUI) vomUI[k].set(selected.vo[k]);
   $('ptMode').hidden = !wiper;
   $('ptMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === pm));
   const inp = pinUI.r.el.querySelector('input'); inp.max = Math.round(Math.max(W, H) * 0.8);
   pinUI.r.set(Math.round(selected.r));
+  pinUI.r.el.querySelector('.lab span').textContent = vomit ? 'Mouth width' : 'Radius';
   pinUI.freq.el.hidden = pinUI.bounce.el.hidden = anchor;
   limHead.hidden = anchor;
   for (const k of ['limL', 'limR', 'limU', 'limD']) { pinUI[k].el.hidden = anchor; if (!anchor) pinUI[k].set(selected[k] ?? 1); }
@@ -1213,6 +1251,7 @@ function updateHint() {
   else if (t === 'jiggle') h.innerHTML = '<b>Click</b> the squishy parts to add jiggle pins · drag the selected ring\'s edge or scroll to resize';
   else if (t === 'wiper') h.innerHTML = BG.img ? '<b>Click</b> the subject where it should smear the goo (a finger, a hand…) · ring = brush width · smear / paint / wipe per point in Selected pin'
     : 'Load a <b>goo background</b> in the Goo panel first, then click the subject to add goo points';
+  else if (t === 'vomit') h.innerHTML = '<b>Click-drag</b> from the mouth outward to place + aim a vomit emitter · drag its ring to re-aim · <b>hold X</b> to spew';
   else if (t === 'goo') h.innerHTML = GOO.mode !== 'add' && !gooAny() ? 'No goo yet · switch to <b>Paint goo</b> (or hold <b>Alt</b>) or hit <b>Cover all</b>'
     : GOO.mode === 'wipe' ? '<b>Drag</b> to wipe the goo off · <b>Alt</b> paints goo · Cover all / Clear in the Goo panel'
     : GOO.mode === 'smear' ? '<b>Drag</b> to smear the goo around · <b>Alt</b> paints goo'
@@ -1419,8 +1458,10 @@ function startRec() {
     W, H, VW: FW(), VH: FH(), dur: 0, samples: [], events: [],
     pins: pins.map(p => ({ id: p.id, type: p.type, x: p.x, y: p.y, r: p.r, freq: p.freq, bounce: p.bounce,
       limL: p.limL, limR: p.limR, limU: p.limU, limD: p.limD, mode: p.mode,
-      px: p.px, py: p.py, vx: p.vx, vy: p.vy, dlx: p.dlx, dly: p.dly })),
+      px: p.px, py: p.py, vx: p.vx, vy: p.vy, dlx: p.dlx, dly: p.dly,
+      vo: p.vo && { ...p.vo }, vs: p.vs && { ...p.vs } })),
     goo0: { w: GOO.w, h: GOO.h, data: GOO.data.slice() }, goo: [],
+    vom0: vomSnap(),
   };
   REC.on = true; REC.t0 = performance.now();
   recSample(REC.t0);
@@ -1431,7 +1472,8 @@ function recSample(now) {
   REC.take.samples.push({ t, x: img.x, y: img.y, rot: img.rot, scale: img.scale,
     g: grab ? { id: grab.pin.id, x: grab.x, y: grab.y } : null,
     gravity: S.gravity, stretch: S.stretch, air: S.air,
-    pe: peel.active ? { ax: peel.ax, ay: peel.ay, bx: peel.bx, by: peel.by, fade: peel.fade } : null });
+    pe: peel.active ? { ax: peel.ax, ay: peel.ay, bx: peel.bx, by: peel.by, fade: peel.fade } : null,
+    vo: vomSpewing() ? 1 : 0 });
   $('badgeText').textContent = fmtTime(t);
   if (t >= REC.max) stopRec();
 }
@@ -1453,7 +1495,7 @@ function sampleAt(take, t) {
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m].t <= t) lo = m; else hi = m; }
   const a = s[lo], b = s[hi], k = (t - a.t) / Math.max(1e-6, b.t - a.t);
   const o = { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), rot: lerp(a.rot, b.rot, k), scale: lerp(a.scale, b.scale, k),
-    gravity: a.gravity, stretch: a.stretch, air: a.air, g: a.g };
+    gravity: a.gravity, stretch: a.stretch, air: a.air, g: a.g, vo: a.vo };
   if (a.g && b.g && a.g.id === b.g.id) o.g = { id: a.g.id, x: lerp(a.g.x, b.g.x, k), y: lerp(a.g.y, b.g.y, k) };
   o.pe = a.pe;
   if (a.pe && b.pe && a.pe.ax === b.pe.ax && a.pe.ay === b.pe.ay)
@@ -1465,7 +1507,7 @@ function sampleAt(take, t) {
 function takeBegin(take) {
   const saved = { pins, selected, img: { ...img }, prevT: { ...prevT }, gravity: S.gravity, stretch: S.stretch, air: S.air };
   busy = true; grab = null; drag = null;
-  pins = take.pins.map(q => ({ ...q, tx: 0, ty: 0, wg: null, vi: null }));
+  pins = take.pins.map(q => ({ ...q, tx: 0, ty: 0, wg: null, vi: null, vs: q.vs && { ...q.vs } }));
   computeWeights();
   const s0 = take.samples[0];
   Object.assign(img, { x: s0.x, y: s0.y, rot: s0.rot, scale: s0.scale, vx: 0, vy: 0 });
@@ -1475,6 +1517,7 @@ function takeBegin(take) {
   // goo: start from how it looked when recording began, replay the wipes as the take plays
   const g0 = take.goo0, gooOk = g0 && g0.w === GOO.w && g0.h === GOO.h;
   if (gooOk) { saved.goo = GOO.data.slice(); GOO.data.set(g0.data); GOO.dirty = true; }
+  saved.vom = vomSnap(); vomLoad(take.vom0); VOM.replay = 0;
   return { saved, take, ev: 0, gi: 0, gooOk };
 }
 function takeStep(st, t, dt) {
@@ -1508,6 +1551,9 @@ function takeStep(st, t, dt) {
     if (GOO.dirty) { GOO.dirty = false; GOO.tex.needsUpdate = true; }
   }
   applyPeel(s.pe || null);
+  VOM.replay = s.vo || 0;
+  if (dt > 0) vomitStep(dt, st.take.VW, st.take.VH);
+  vomDraw(st.take.VH);
   group.position.set(img.x, img.y, 0); group.rotation.z = img.rot; group.scale.setScalar(img.scale);
   prevT = snapT();
 }
@@ -1518,6 +1564,7 @@ function takeEnd(st) {
   S.gravity = v.gravity; S.stretch = v.stretch; S.air = v.air;
   grab = null; busy = false;
   if (v.goo) { GOO.data.set(v.goo); GOO.dirty = true; }
+  vomLoad(v.vom); VOM.replay = null;
   pins.forEach(p => p.wg = null);
   if (wire) wire.visible = S.showMesh;
   frameGroup.visible = true;
@@ -1763,7 +1810,7 @@ async function makeSink(fmt, o) {
 }
 
 // one export pass per layer; every pass replays the same take with the same frame + timing, so they line up
-const LAYER_NAMES = { all: '', bg: '_bg', goo: '_goo', subject: '_subject', nogoo: '_nogoo' };
+const LAYER_NAMES = { all: '', bg: '_bg', goo: '_goo', subject: '_subject', nogoo: '_nogoo', vomit: '_vomit' };
 async function doExport() {
   const take = REC.take;
   if (!take || busy || REC.on) return;
@@ -1772,7 +1819,8 @@ async function doExport() {
   const [w, h] = exportSize(take, fr, $('sizeSel').value, fmt);
   const sel = $('layerSel').value;
   const hasGoo = !!BG.goo || gooAny();
-  const passes = sel === 'each' ? [BG.mesh && 'bg', hasGoo && 'goo', 'subject'].filter(Boolean) : [sel];
+  const hasVom = take.pins.some(p => p.type === 'vomit');
+  const passes = sel === 'each' ? [BG.mesh && 'bg', hasGoo && 'goo', 'subject', hasVom && 'vomit'].filter(Boolean) : [sel];
   let dir = null;
   if (fmt === 'folder') { try { dir = await showDirectoryPicker({ mode: 'readwrite', id: 'jiggle-export' }); } catch { return; } }
   const N = Math.floor(take.dur * fps + 1e-6) + 1;
@@ -1783,15 +1831,16 @@ async function doExport() {
   $('busy').hidden = false;
   for (let pi = 0; pi < passes.length && !cancelExport; pi++) {
     const layers = passes[pi], name = stamp + LAYER_NAMES[layers];
-    $('busyTitle').textContent = `Exporting ${w}×${h} · ${fps} fps` + (passes.length > 1 ? ` · layer ${pi + 1} of ${passes.length}: ${{ bg: 'background', goo: 'goo', subject: 'subject' }[layers]}` : '');
+    $('busyTitle').textContent = `Exporting ${w}×${h} · ${fps} fps` + (passes.length > 1 ? ` · layer ${pi + 1} of ${passes.length}: ${{ bg: 'background', goo: 'goo', subject: 'subject', vomit: 'vomit' }[layers]}` : '');
     $('busyBar').style.width = '0%'; $('busyInfo').textContent = 'Starting…';
     const st = takeBegin(take);
     const hidden = [];
     const hide = o => { if (o && o.visible) { o.visible = false; hidden.push(o); } };
     if (layers === 'all' && !$('bgLayerExport').checked) hide(BG.mesh);
-    if (layers === 'bg') { hide(BG.goo); hide(gooMesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); EXP.noSubject = true; }
-    if (layers === 'goo') { hide(BG.mesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); gooMat.uniforms.uSolo.value = 1; EXP.noSubject = true; }
-    if (layers === 'subject') { hide(BG.mesh); hide(BG.goo); hide(gooMesh); }
+    if (layers === 'bg') { hide(BG.goo); hide(gooMesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); hide(vomMesh); EXP.noSubject = true; }
+    if (layers === 'goo') { hide(BG.mesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); hide(vomMesh); gooMat.uniforms.uSolo.value = 1; EXP.noSubject = true; }
+    if (layers === 'subject') { hide(BG.mesh); hide(BG.goo); hide(gooMesh); hide(vomMesh); }
+    if (layers === 'vomit') { hide(BG.mesh); hide(BG.goo); hide(gooMesh); hide(mesh); hide(shadowMesh); hide(leaveMesh); EXP.noSubject = true; }
     if (layers === 'nogoo') { hide(BG.goo); hide(gooMesh); }
     let sink = null;
     try {
@@ -2251,6 +2300,287 @@ $('gooCover').onclick = () => { if (srcImage && !busy) gooDo({ k: 'cover', seed:
 $('gooClear').onclick = () => { if (srcImage && !busy) gooDo({ k: 'clear' }); };
 newGoo();
 
+/* ------------------------------------------------------------------ vomit emitters
+   Pin type 'vomit': rides on the nearest mesh vertex (like goo points) and spews particles into the
+   frame (world space, so they leave the subject). Fixed 120 Hz steps + a seeded RNG per emitter, so
+   live, playback and export all give the same stream. Particles that reach the floor splat into puddles. */
+const VOM_DEF = { ang: -25, flow: 0.6, speed: 0.4, spread: 12, chunk: 0.35, heave: 0.6 };
+const VOM_N = 6000, VOM_H = 1 / 120;
+const VOM = {
+  key: false, btn: false, replay: null,         // replay: spew state from the take while it plays/exports
+  head: 0, acc: 0,
+  x: new Float32Array(VOM_N), y: new Float32Array(VOM_N), vx: new Float32Array(VOM_N), vy: new Float32Array(VOM_N),
+  sz: new Float32Array(VOM_N), age: new Float32Array(VOM_N).fill(-1), kind: new Float32Array(VOM_N),
+  seed: new Float32Array(VOM_N), sp: new Float32Array(VOM_N),   // sp > 0: seconds since it splatted
+  size: 1, grav: 1.6, floor: 0.06, gloss: 1,
+};
+const vomSpewing = () => VOM.replay != null ? VOM.replay > 0 : VOM.key || VOM.btn || $('vomAlways').checked;
+function vomPinInit(p) { p.vs = p.vs || { rs: (p.id * 2654435761) >>> 0 || 1, ea: 0, st: -1, mx: null, my: null }; }
+function vomRand(vs) {                       // mulberry32, state lives on the emitter (snapshotted with takes)
+  let t = (vs.rs = (vs.rs + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const VOM_KEYS = ['x', 'y', 'vx', 'vy', 'sz', 'age', 'kind', 'seed', 'sp'];
+function vomSnap() { const o = { head: VOM.head, acc: VOM.acc }; for (const k of VOM_KEYS) o[k] = VOM[k].slice(); return o; }
+function vomLoad(o) {
+  if (!o) { VOM.age.fill(-1); VOM.head = 0; VOM.acc = 0; return; }
+  VOM.head = o.head; VOM.acc = o.acc; for (const k of VOM_KEYS) VOM[k].set(o[k]);
+}
+function vomClear() { VOM.age.fill(-1); VOM.head = 0; }
+function vomSpawn(x, y, vx, vy, sz, kind, seed) {
+  const i = VOM.head; VOM.head = (i + 1) % VOM_N;      // ring buffer: the oldest drop/splat makes room
+  VOM.x[i] = x; VOM.y[i] = y; VOM.vx[i] = vx; VOM.vy[i] = vy; VOM.sz[i] = sz;
+  VOM.age[i] = 0; VOM.kind[i] = kind; VOM.seed[i] = seed; VOM.sp[i] = 0;
+}
+// heaves: a strong surge right when spewing starts, then retching pulses
+function vomHeave(t, h) {
+  const g = (t * 1.05) % 1, pulse = g < 0.5 ? Math.sin(Math.PI * g / 0.5) : 0;
+  return { flow: lerp(1, 2.4 * pulse, h), speed: lerp(1, 0.45 + 0.85 * pulse, h) };
+}
+function vomitStep(dt, fw, fh) {
+  if (!geometry) return;
+  fw = fw || FW(); fh = fh || FH();
+  VOM.acc += dt;
+  const n = Math.floor(VOM.acc / VOM_H + 1e-9);
+  if (!n) return;
+  VOM.acc -= n * VOM_H;
+  const P = geometry.attributes.position.array, spew = vomSpewing();
+  const ems = pins.filter(p => p.type === 'vomit');
+  for (const p of ems) {
+    vomPinInit(p);
+    if (p.vb !== meshVer || p.vi == null || p.vi >= vertCount) bindWiper(p);
+    const v = p.vi; p.dlx = P[v * 3] + p.x - rest[v * 2] - p.x; p.dly = P[v * 3 + 1] + p.y - rest[v * 2 + 1] - p.y;
+  }
+  const h = VOM_H, g = VOM.grav * fh, floorOn = $('vomFloor').checked, floorY = -fh / 2 + VOM.floor * fh;
+  const T = { x: 0, y: 0, rot: 0, scale: 1 };
+  for (let k = 1; k <= n; k++) {
+    const a = k / n;
+    T.x = lerp(prevT.x, img.x, a); T.y = lerp(prevT.y, img.y, a); T.rot = lerp(prevT.rot, img.rot, a); T.scale = lerp(prevT.scale, img.scale, a);
+    // emit
+    for (const p of ems) {
+      const vs = p.vs, o = p.vo;
+      const [mx, my] = toWorld(T, p.x + p.dlx, p.y + p.dly);
+      const mvx = vs.mx == null ? 0 : (mx - vs.mx) / h, mvy = vs.my == null ? 0 : (my - vs.my) / h;
+      vs.mx = mx; vs.my = my;
+      if (!spew) { vs.st = -1; vs.ea = 0; continue; }
+      vs.st = vs.st < 0 ? 0 : vs.st + h;
+      const hv = vomHeave(vs.st, o.heave), ramp = Math.min(1, vs.st / 0.12);
+      vs.ea += o.flow * 520 * hv.flow * ramp * h;
+      const base = (o.ang * Math.PI / 180) + T.rot, mouth = p.r * T.scale;
+      const R0 = Math.max(1.6, mouth * 0.5) * VOM.size;
+      while (vs.ea >= 1) {
+        vs.ea -= 1;
+        const r1 = vomRand(vs), r2 = vomRand(vs), r3 = vomRand(vs), r4 = vomRand(vs), r5 = vomRand(vs);
+        const kind = r1 < o.chunk * 0.3 ? 1 : r1 > 0.86 ? 2 : 0;   // 1 = chunk, 2 = fine spray
+        const an = base + (r2 + r3 - 1) * o.spread * Math.PI / 180 * (kind === 2 ? 1.8 : kind === 0 ? 0.6 : 1);
+        const sp = o.speed * 2.2 * fh * hv.speed * (kind === 0 ? 0.93 + 0.14 * r4 : 0.75 + 0.5 * r4) * (kind === 1 ? 0.9 : kind === 2 ? 1.15 : 1);
+        const off = (r5 - 0.5) * mouth * 0.9, ca = Math.cos(base), sa = Math.sin(base);
+        const sz = kind === 1 ? R0 * (0.55 + 0.9 * r4) : kind === 2 ? R0 * (0.22 + 0.2 * r5) : R0 * (0.75 + 0.5 * r5);
+        vomSpawn(mx - sa * off, my + ca * off, Math.cos(an) * sp + mvx * 0.6, Math.sin(an) * sp + mvy * 0.6, sz, kind, r3 * 1000);
+      }
+    }
+    // move
+    const X = VOM.x, Y = VOM.y, VX = VOM.vx, VY = VOM.vy, AG = VOM.age, SP = VOM.sp, SZ = VOM.sz, KD = VOM.kind;
+    for (let i = 0; i < VOM_N; i++) {
+      if (AG[i] < 0) continue;
+      AG[i] += h;
+      if (SP[i] > 0) {                                  // puddle: slides a little, then settles
+        SP[i] += h; const f = Math.exp(-7 * h); VX[i] *= f; X[i] += VX[i] * h;
+        continue;
+      }
+      const drag = KD[i] === 1 ? 0.12 : KD[i] === 2 ? 0.9 : 0.3;
+      VY[i] -= g * h; VX[i] *= 1 - drag * h; VY[i] *= 1 - drag * h;
+      X[i] += VX[i] * h; Y[i] += VY[i] * h;
+      if (floorOn && Y[i] - SZ[i] * 0.3 < floorY && VY[i] < 0) {
+        const imp = -VY[i];
+        Y[i] = floorY + SZ[i] * 0.25; SP[i] = 1e-4; VX[i] *= 0.3; VY[i] = 0;
+        if (KD[i] === 2) { AG[i] = -1; continue; }     // spray just vanishes into the puddle
+        if (imp > 0.35 * fh) {                          // splash: a couple of droplets kick back up
+          const seed = VOM.seed[i];
+          for (let s = 0; s < 2; s++) {
+            const q = Math.sin(seed * (s + 1) * 12.9898) * 43758.5453, rr = q - Math.floor(q);
+            vomSpawn(X[i], Y[i] + SZ[i] * 0.5, VX[i] * 0.4 + (rr - 0.5) * imp * 0.5, imp * (0.12 + 0.18 * rr), SZ[i] * 0.3, 2, rr * 1000);
+          }
+        }
+      } else if (Y[i] < -fh * 0.9 || Math.abs(X[i]) > fw * 1.5) AG[i] = -1;
+    }
+  }
+}
+
+// drawing. Liquid = metaballs: every drop adds soft density (and its colour) into an offscreen buffer,
+// then one full-frame pass thresholds it and lights it as a single wet surface, so the stream reads as
+// a continuous pour and puddles merge. Chunks and spray are drawn on top as separate lumps.
+const VOM_VERT = `
+    attribute vec2 aP; attribute vec2 aV; attribute vec4 aK;   // aK: size, kind, seed, splat time
+    uniform float uStretch; uniform float uFat;
+    varying vec2 vUv; varying vec3 vK;
+    void main(){
+      vUv = position.xy * 2.0; vK = aK.yzw;
+      float spd = length(aV);
+      vec2 dir = spd > 1e-3 ? aV / spd : vec2(1.0, 0.0);
+      float st = 1.0 + min(spd * uStretch, aK.y > 0.5 && aK.y < 1.5 ? 0.5 : 2.4);
+      vec2 sc = vec2(aK.x * st, aK.x / sqrt(st)) * uFat;
+      if (aK.w > 0.0) { float g = min(aK.w / 0.22, 1.0); dir = vec2(1.0, 0.0); sc = vec2(aK.x * (1.0 + 1.1 * g), aK.x * (1.0 - 0.45 * g)) * uFat; }
+      vec2 p = aP + dir * (vUv.x * sc.x) + vec2(-dir.y, dir.x) * (vUv.y * sc.y);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 3.0, 1.0);
+    }`;
+function vomInstGeo() {
+  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
+  g.index = q.index; g.setAttribute('position', q.attributes.position);
+  const A = {
+    aP: new THREE.InstancedBufferAttribute(new Float32Array(VOM_N * 2), 2),
+    aV: new THREE.InstancedBufferAttribute(new Float32Array(VOM_N * 2), 2),
+    aK: new THREE.InstancedBufferAttribute(new Float32Array(VOM_N * 4), 4),
+  };
+  for (const k in A) { A[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, A[k]); }
+  g.instanceCount = 0;
+  return { g, A };
+}
+const vomU = { uLiq: { value: new THREE.Color(0xc9b445) }, uChunk: { value: new THREE.Color(0xb0703a) }, uStretch: { value: 0.001 }, uGloss: { value: 1 } };
+// 1) liquid density (additive, into a half-float buffer)
+const vomLiq = vomInstGeo();
+const vomDensMat = new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+  uniforms: { ...vomU, uFat: { value: 2.1 } },
+  vertexShader: VOM_VERT,
+  fragmentShader: `
+    uniform vec3 uLiq; varying vec2 vUv; varying vec3 vK;
+    float hash(float n){ return fract(sin(n) * 43758.5453); }
+    void main(){
+      float d2 = dot(vUv, vUv); if (d2 >= 1.0) discard;
+      float f = (1.0 - d2) * (1.0 - d2);
+      vec3 col = uLiq * (0.84 + 0.28 * hash(vK.y * 7.7));
+      gl_FragColor = vec4(col * f, f);
+    }`,
+});
+const vomDensScene = new THREE.Scene();
+const vomDensMesh = new THREE.Mesh(vomLiq.g, vomDensMat); vomDensMesh.frustumCulled = false; vomDensScene.add(vomDensMesh);
+// 2) full-frame pass: threshold + wet lighting
+const vomRTs = new WeakMap(), vomTmpV = new THREE.Vector2(), vomTmpC = new THREE.Color();
+const vomCompMat = new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
+  uniforms: { tD: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uGloss: vomU.uGloss },
+  vertexShader: `void main(){ gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tD; uniform vec2 uRes; uniform float uGloss;
+    void main(){
+      vec2 uv = gl_FragCoord.xy / uRes;
+      vec4 s = texture2D(tD, uv); float D = s.a;
+      if (D < 0.3) discard;
+      vec2 px = 1.5 / uRes;
+      float dx = texture2D(tD, uv + vec2(px.x, 0.0)).a - texture2D(tD, uv - vec2(px.x, 0.0)).a;
+      float dy = texture2D(tD, uv + vec2(0.0, px.y)).a - texture2D(tD, uv - vec2(0.0, px.y)).a;
+      vec3 N = normalize(vec3(-dx * 2.2, -dy * 2.2, 1.0));
+      float a = smoothstep(0.38, 0.62, D);
+      vec3 col = s.rgb / max(D, 1e-4);
+      vec3 L = normalize(vec3(-0.45, 0.6, 0.75)), H = normalize(L + vec3(0.0, 0.0, 1.0));
+      vec3 L2 = normalize(vec3(0.55, -0.3, 0.8)), H2 = normalize(L2 + vec3(0.0, 0.0, 1.0));
+      float thick = smoothstep(0.4, 2.2, D);
+      vec3 c = col * (0.62 + 0.42 * max(dot(N, L), 0.0)) * mix(0.82, 1.0, thick);    // thin edges a little darker
+      c *= mix(vec3(1.0), vec3(0.92, 0.9, 0.7), (1.0 - N.z) * 1.5);                   // rim: deeper colour at the curve
+      c += vec3(1.0, 0.98, 0.9) * (pow(max(dot(N, H), 0.0), 70.0) * 1.1 + pow(max(dot(N, H2), 0.0), 120.0) * 0.4) * uGloss;
+      gl_FragColor = vec4(min(clamp(c, 0.0, 1.0) * a, vec3(a)), a);
+    }`,
+});
+const vomComp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), vomCompMat);
+vomComp.frustumCulled = false; vomComp.renderOrder = 3;
+vomComp.onBeforeRender = (r, sc, cam) => {                  // render this renderer's density buffer first
+  const sz = r.getDrawingBufferSize(vomTmpV);
+  let rt = vomRTs.get(r);
+  if (!rt || rt.width !== sz.x || rt.height !== sz.y) {
+    rt?.dispose();
+    rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, depthBuffer: false });
+    vomRTs.set(r, rt);
+  }
+  const prev = r.getRenderTarget(); r.getClearColor(vomTmpC); const ca = r.getClearAlpha();
+  r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(true, false, false);
+  r.render(vomDensScene, cam);
+  r.setRenderTarget(prev); r.setClearColor(vomTmpC, ca);
+  vomCompMat.uniforms.tD.value = rt.texture; vomCompMat.uniforms.uRes.value.copy(sz);
+};
+// 3) chunks + spray as lumps on top
+const vomLump = vomInstGeo();
+const vomMat = new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
+  uniforms: { ...vomU, uFat: { value: 1 } },
+  vertexShader: VOM_VERT,
+  fragmentShader: `
+    uniform vec3 uLiq; uniform vec3 uChunk; uniform float uGloss;
+    varying vec2 vUv; varying vec3 vK;
+    float hash(float n){ return fract(sin(n) * 43758.5453); }
+    void main(){
+      float kind = vK.x, seed = vK.y;
+      bool chunk = kind < 1.5;
+      float d = length(vUv), ang = atan(vUv.y, vUv.x);
+      if (chunk) d *= 1.0 + 0.17 * sin(ang * 3.0 + seed * 6.28) + 0.08 * sin(ang * 5.0 + seed * 17.0);
+      float a = 1.0 - smoothstep(0.74, 1.0, d);
+      if (a < 0.003) discard;
+      float dd = min(d, 1.0), z = sqrt(1.0 - dd * dd);
+      vec3 N = normalize(vec3(vUv * 0.9, z + 0.2));
+      vec3 L = normalize(vec3(-0.45, 0.6, 0.75)), H = normalize(L + vec3(0.0, 0.0, 1.0));
+      float dif = 0.58 + 0.5 * max(dot(N, L), 0.0);
+      float spec = pow(max(dot(N, H), 0.0), chunk ? 14.0 : 60.0) * (chunk ? 0.35 : 0.9) * uGloss;
+      vec3 col;
+      if (chunk) {
+        float t = hash(seed * 91.3);
+        col = t < 0.4 ? uChunk : t < 0.65 ? uChunk * vec3(1.3, 0.78, 0.45) : mix(uChunk, uLiq, 0.55) * 1.12;
+        col *= 0.82 + 0.3 * hash(seed * 13.1 + floor(vUv.x * 2.5) + floor(vUv.y * 2.5) * 7.0);
+        col = mix(col, uLiq, 0.25 * (1.0 - z));                 // coated in the liquid at the edges
+      } else col = uLiq * 1.05;
+      col = col * dif * (0.8 + 0.2 * z) + spec;
+      a *= chunk ? 1.0 : 0.85;
+      gl_FragColor = vec4(min(clamp(col, 0.0, 1.0) * a, vec3(a)), a);
+    }`,
+});
+const vomMeshLump = new THREE.Mesh(vomLump.g, vomMat); vomMeshLump.frustumCulled = false; vomMeshLump.renderOrder = 3.1;
+const vomMesh = new THREE.Group(); vomMesh.add(vomComp); vomMesh.add(vomMeshLump); scene.add(vomMesh);
+function vomFill(set, want) {
+  const P = set.A.aP.array, V = set.A.aV.array, K = set.A.aK.array;
+  let c = 0;
+  for (let pass = 0; pass < 2; pass++)                   // puddles first, flying drops on top
+    for (let i = 0; i < VOM_N; i++) {
+      if (VOM.age[i] < 0 || (VOM.kind[i] === 0) !== want || (VOM.sp[i] > 0) !== (pass === 0)) continue;
+      P[c * 2] = VOM.x[i]; P[c * 2 + 1] = VOM.y[i]; V[c * 2] = VOM.vx[i]; V[c * 2 + 1] = VOM.vy[i];
+      K[c * 4] = VOM.sz[i]; K[c * 4 + 1] = VOM.kind[i]; K[c * 4 + 2] = VOM.seed[i]; K[c * 4 + 3] = VOM.sp[i];
+      c++;
+    }
+  set.g.instanceCount = c;
+  for (const k in set.A) { set.A[k].needsUpdate = true; set.A[k].clearUpdateRanges?.(); }
+  return c;
+}
+function vomDraw(fh) {
+  vomComp.visible = vomFill(vomLiq, true) > 0;
+  vomMeshLump.visible = vomFill(vomLump, false) > 0;
+  vomU.uStretch.value = 0.9 / Math.max(1, fh || FH());
+}
+
+// panel
+const vomUI = {};
+{
+  const box = $('vomPinSliders'), set = (k, v) => { if (selected && selected.vo) { selected.vo[k] = v; rememberDefaults(selected); } };
+  vomUI.ang = slider(box, { label: 'Direction', min: -180, max: 180, step: 1, value: VOM_DEF.ang, fmt: v => v + '°', onInput: v => set('ang', v) });
+  vomUI.flow = slider(box, { label: 'Flow', min: 0.05, max: 2, step: 0.01, value: VOM_DEF.flow, fmt: v => Math.round(v * 100) + '%', onInput: v => set('flow', v) });
+  vomUI.speed = slider(box, { label: 'Force', min: 0.05, max: 1.5, step: 0.01, value: VOM_DEF.speed, fmt: v => Math.round(v * 100) + '%', onInput: v => set('speed', v) });
+  vomUI.spread = slider(box, { label: 'Spread', min: 0, max: 60, step: 1, value: VOM_DEF.spread, fmt: v => v + '°', onInput: v => set('spread', v) });
+  vomUI.chunk = slider(box, { label: 'Chunks', min: 0, max: 1, step: 0.01, value: VOM_DEF.chunk, fmt: v => Math.round(v * 100) + '%', onInput: v => set('chunk', v) });
+  vomUI.heave = slider(box, { label: 'Heaves (0 = steady stream)', min: 0, max: 1, step: 0.01, value: VOM_DEF.heave, fmt: v => Math.round(v * 100) + '%', onInput: v => set('heave', v) });
+  const g = $('vomSliders');
+  slider(g, { label: 'Blob size', min: 0.3, max: 3, step: 0.01, value: VOM.size, fmt: v => Math.round(v * 100) + '%', onInput: v => VOM.size = v });
+  slider(g, { label: 'Gravity', min: 0.1, max: 5, step: 0.05, value: VOM.grav, fmt: v => v.toFixed(2), onInput: v => VOM.grav = v });
+  slider(g, { label: 'Floor height', min: 0, max: 0.6, step: 0.005, value: VOM.floor, fmt: v => Math.round(v * 100) + '%', onInput: v => VOM.floor = v });
+  slider(g, { label: 'Gloss', min: 0, max: 1.5, step: 0.01, value: 1, fmt: v => Math.round(v * 100) + '%', onInput: v => vomMat.uniforms.uGloss.value = v });
+  const hold = $('vomHold');
+  hold.addEventListener('pointerdown', e => { hold.setPointerCapture(e.pointerId); VOM.btn = true; hold.classList.add('on'); });
+  const up = () => { VOM.btn = false; hold.classList.remove('on'); };
+  hold.addEventListener('pointerup', up); hold.addEventListener('pointercancel', up);
+  $('vomClear').onclick = () => { if (!busy && !REC.on) vomClear(); };
+  $('vomColor').oninput = e => hex3(e.target.value, vomMat.uniforms.uLiq.value);
+  $('vomChunk').oninput = e => hex3(e.target.value, vomMat.uniforms.uChunk.value);
+}
+
 /* ------------------------------------------------------------------ peel (sticker / tattoo stencil) */
 var PEEL = { mode: 'back', curl: 0.06 };
 var peel = { active: false, done: false, dragging: false, ax: 0, ay: 0, bx: 0, by: 0, tx: 0, ty: 0, vx: 0, vy: 0, fade: 1 };
@@ -2340,6 +2670,7 @@ function frame(now) {
     simulate(dt);
     deform();
     layoutBg(); wipersStep();
+    vomitStep(dt); vomDraw();
     updatePeel(dt);
     applyPeel(peel.active ? peel : null);
     group.position.set(img.x, img.y, 0); group.rotation.z = img.rot; group.scale.setScalar(img.scale);
@@ -2369,7 +2700,7 @@ const idbPut = (k, v) => idb('readwrite', st => st.put(v, k));
 const idbGet = k => idb('readonly', st => st.get(k));
 const segVal = id => $(id).querySelector('button.on')?.dataset.v;
 const SEGS = ['throwSeg', 'peelSeg', 'refFit', 'brushMode', 'fpsSeg', 'gooMode'];
-const FIELDS = ['tPins', 'tWeights', 'tMesh', 'tSafe', 'fmt', 'frameSel', 'bgColor', 'peelBack', 'peelInk', 'peelLeave', 'gooColor', 'tWipe', 'bgLayerExport', 'layerSel'];
+const FIELDS = ['tPins', 'tWeights', 'tMesh', 'tSafe', 'fmt', 'frameSel', 'bgColor', 'peelBack', 'peelInk', 'peelLeave', 'gooColor', 'tWipe', 'bgLayerExport', 'layerSel', 'vomColor', 'vomChunk', 'vomAlways', 'vomFloor'];
 function settingsState() {
   const sl = {}; for (const k in SLIDERS) sl[k] = SLIDERS[k].get();
   const seg = {}; for (const id of SEGS) seg[id] = segVal(id);
@@ -2381,7 +2712,7 @@ function sceneState() {
     W, H, tool: S.tool, sv: 2,
     img: { x: img.x, y: img.y, rot: img.rot, scale: img.scale },
     view: { zoom: view.zoom, x: view.x, y: view.y, auto: view.auto },
-    pins: pins.map(p => ({ type: p.type, x: p.x, y: p.y, r: p.r, freq: p.freq, bounce: p.bounce, limL: p.limL, limR: p.limR, limU: p.limU, limD: p.limD, mode: p.mode })),
+    pins: pins.map(p => ({ type: p.type, x: p.x, y: p.y, r: p.r, freq: p.freq, bounce: p.bounce, limL: p.limL, limR: p.limR, limU: p.limU, limD: p.limD, mode: p.mode, vo: p.vo })),
   };
 }
 function imageBlob(src) {
@@ -2447,7 +2778,7 @@ async function restore() {
     prevT = snapT(); pins.forEach(resetPinPhysics);
     if (sc.view) { Object.assign(view, sc.view); needsFit = false; applyView(); }
     if (take) REC.take = take;
-    select(null); setTool(sc.tool === 'brush' || sc.tool === 'peel' || sc.tool === 'goo' || sc.tool === 'wiper' ? 'move' : sc.tool);
+    select(null); setTool(sc.tool === 'brush' || sc.tool === 'peel' || sc.tool === 'goo' || sc.tool === 'wiper' || sc.tool === 'vomit' ? 'move' : sc.tool);
     if (st.settings?.size) { refreshExportUI(); $('sizeSel').value = st.settings.size; }
     refreshExportUI(); updateHint();
     const h = $('hint'); h.innerHTML = '<b style="color:#8fe39b">Restored your last session</b> · upload a new image to start fresh';
@@ -2479,7 +2810,7 @@ openAutosave();
 refreshTool();
 refreshExportUI();
 requestAnimationFrame(frame);
-window.__jp = { S, img, MASK, REC, AS, GOO, gooDo, BG, loadBgLayer, takeBegin, takeStep, takeEnd, material, gooMat, leaveMat, scene, applyPeel, exportRenderer, frameGroup, pinLayer, get pins() { return pins; }, get jig() { return jig; } };
+window.__jp = { VOM, vomitStep, vomDraw, renderer, camera, startRec, stopRec, recSample, doExport, S, img, MASK, REC, AS, GOO, gooDo, BG, loadBgLayer, takeBegin, takeStep, takeEnd, material, gooMat, leaveMat, scene, applyPeel, exportRenderer, frameGroup, pinLayer, get pins() { return pins; }, get jig() { return jig; } };
 </script>
 </body>
 </html>
