@@ -203,17 +203,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
         <button class="btn" id="demoBtn" style="flex:0 0 auto">Demo</button>
       </div>
       <p class="empty" style="padding:8px 0 4px;font-size:12px">Or drag &amp; drop / paste an image. PNGs with transparency get a tight mesh.</p>
-      <input type="file" id="file" accept="image/*">
+      <input type="file" id="file" accept="image/*,.heic,.heif">
       <div id="scaleBox" style="margin-top:8px"></div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="bgSec">
       <h2>Goo background</h2>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
         <button class="btn danger" id="bgLayerClear" type="button" style="flex:0 0 auto" disabled>Remove</button>
       </div>
-      <input type="file" id="bgLayerFile" accept="image/*" hidden>
+      <input type="file" id="bgLayerFile" accept="image/*,.heic,.heif" hidden>
+      <div id="bgErr" class="empty" style="color:#ff8080;font-size:12px;padding:0 0 8px" hidden></div>
+      <p class="empty" style="font-size:11px;padding:0 0 6px">Or drop an image on this panel. iPhone HEIC photos are converted.</p>
       <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
     </div>
 
@@ -339,14 +341,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <p class="empty" id="exportNote" style="font-size:12px;padding:8px 0 6px"></p>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="refSec">
       <h2>Reference background</h2>
       <p class="empty" style="font-size:12px;padding-bottom:10px">For lining up only. Never included in exports.</p>
       <div class="row" style="margin-bottom:10px">
         <button class="btn" id="refBtn" type="button">Load background…</button>
         <button class="btn danger" id="refClear" type="button" style="flex:0 0 auto" disabled>Remove</button>
       </div>
-      <input type="file" id="refFile" accept="image/*" hidden>
+      <input type="file" id="refFile" accept="image/*,.heic,.heif" hidden>
       <div class="seg" id="refFit"><button data-v="cover" class="on" type="button">Fill</button><button data-v="contain" type="button">Fit</button><button data-v="100% 100%" type="button">Stretch</button></div>
       <div id="refSliders"></div>
     </div>
@@ -1284,8 +1286,25 @@ function loadError(msg) {
   const e = $('loadErr'); e.textContent = msg; e.hidden = false;
   if (srcImage) { $('hint').innerHTML = '<b style="color:#ff8080">' + msg + '</b>'; setTimeout(updateHint, 3500); }
 }
-function loadFile(file) {
-  if (!file || !(file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(file.name))) { loadError('That file isn\'t an image.'); return; }
+// iPhone photos are HEIC, which Chrome/Firefox can't decode: convert to JPEG first (converter loads only when needed)
+const isHeic = f => /image\/hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
+let heicLib = null;
+function heicToJpeg(blob) {
+  heicLib ??= new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+    sc.onload = () => res(window.heic2any); sc.onerror = () => { heicLib = null; rej(new Error('Could not load the HEIC converter')); };
+    document.head.appendChild(sc);
+  });
+  return heicLib.then(h => h({ blob, toType: 'image/jpeg', quality: 0.92 })).then(r => Array.isArray(r) ? r[0] : r);
+}
+async function readable(file) {
+  if (!isHeic(file)) return file;
+  if (srcImage) $('hint').innerHTML = '<b>Converting iPhone photo…</b>';
+  try { return await heicToJpeg(file); } finally { if (srcImage) updateHint(); }
+}
+async function loadFile(file) {
+  if (!file || !(file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|avif|hei[cf])$/i.test(file.name))) { loadError('That file isn\'t an image.'); return; }
+  try { file = await readable(file); } catch { loadError("Couldn't convert that HEIC photo, try exporting it as JPG."); return; }
   const url = URL.createObjectURL(file), im = new Image();
   im.onload = () => {
     // cap huge photos so the alpha scan + texture stay snappy
@@ -1298,7 +1317,7 @@ function loadFile(file) {
     setTool('jiggle');
     URL.revokeObjectURL(url);
   };
-  im.onerror = () => { URL.revokeObjectURL(url); loadError("Couldn't read that image (HEIC isn't supported, try PNG/JPG)."); };
+  im.onerror = () => { URL.revokeObjectURL(url); loadError("Couldn't read that image, try PNG or JPG."); };
   im.src = url;
 }
 let dragDepth = 0;
@@ -1307,7 +1326,11 @@ addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; $('drop').classList.remove('on');
-  const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) loadFile(fs.find(f => f.type.startsWith('image/')) || fs[0]);
+  const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return;
+  const f = fs.find(f => f.type.startsWith('image/') || isHeic(f)) || fs[0];
+  if (e.target.closest?.('#bgSec')) bgLoad(f);
+  else if (e.target.closest?.('#refSec')) readable(f).then(setRef).catch(() => loadError("Couldn't read that image."));
+  else loadFile(f);
 });
 addEventListener('paste', e => {
   const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
@@ -1818,7 +1841,7 @@ function setRef(f) {
 }
 $('refFile').onchange = e => {
   const f = e.target.files[0]; e.target.value = '';
-  if (f) setRef(f);
+  if (f) readable(f).then(setRef).catch(() => loadError("Couldn't read that image."));
 };
 $('refClear').onclick = () => {
   refbg.style.backgroundImage = ''; applyView(); if (refURL) URL.revokeObjectURL(refURL); refURL = null; refBlob = null; $('refClear').disabled = true;
@@ -2165,7 +2188,15 @@ function clearBgLayer(quiet) {
 }
 const bgBlocked = () => { if (REC.on || busy) { $('hint').innerHTML = '<b style="color:#ffb86b">Stop recording / playback first</b> to change the goo background'; setTimeout(updateHint, 2500); return true; } return false; };
 $('bgLayerBtn').onclick = () => { if (!bgBlocked()) $('bgLayerFile').click(); };
-$('bgLayerFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadBgLayer(f).catch(() => loadError("Couldn't read that background image.")); };
+function bgLoad(f) {
+  if (bgBlocked()) return;
+  const err = $('bgErr'); err.hidden = true;
+  readable(f).then(b => loadBgLayer(b)).catch(() => {
+    err.textContent = isHeic(f) ? "Couldn't convert that HEIC photo, try exporting it as JPG." : "Couldn't read that image, try PNG or JPG.";
+    err.hidden = false;
+  });
+}
+$('bgLayerFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) bgLoad(f); };
 $('bgLayerClear').onclick = () => { if (!bgBlocked()) clearBgLayer(); };
 S.wipeOn = true;
 $('tWipe').onchange = e => { S.wipeOn = e.target.checked; pins.forEach(p => p.wg = null); };
