@@ -207,6 +207,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <div id="scaleBox" style="margin-top:8px"></div>
     </div>
 
+    <div class="sec">
+      <h2>Goo background</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
+        <button class="btn danger" id="bgLayerClear" type="button" style="flex:0 0 auto" disabled>Remove</button>
+      </div>
+      <input type="file" id="bgLayerFile" accept="image/*" hidden>
+      <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
+    </div>
+
     <div class="sec" data-tools="jiggle anchor wiper">
       <h2>Selected pin</h2>
       <div id="pinEmpty" class="empty">No pin selected. Use the Jiggle pin tool and click the image.</div>
@@ -219,13 +229,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
     <div class="sec" data-tools="goo wiper">
       <h2>Goo</h2>
-      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: Paint the goo first with the <b style="color:var(--text)">Goo</b> brush (G) or <b style="color:var(--text)">Cover all</b>, then each point <b style="color:var(--text)">smears it around</b> wherever it travels (or paints / wipes, set per point). The brush can smear and wipe by hand too. Everything done while recording ends up in the export.</p>
-      <div class="row" style="margin-bottom:8px">
-        <button class="btn" id="bgLayerBtn" type="button">Load goo background…</button>
-        <button class="btn danger" id="bgLayerClear" type="button" disabled>Remove</button>
-      </div>
-      <input type="file" id="bgLayerFile" accept="image/*" hidden>
-      <label class="toggle">Export the background image<input type="checkbox" id="bgLayerExport" checked><span class="sw"></span></label>
+      <p class="empty" style="font-size:12px;padding-bottom:10px">Load the background the goo sits on (Goo background, above; it starts with no goo), drop <b style="color:var(--text)">Goo points</b> (W) on your subject, then move the subject over it: Paint the goo first with the <b style="color:var(--text)">Goo</b> brush (G) or <b style="color:var(--text)">Cover all</b>, then each point <b style="color:var(--text)">smears it around</b> wherever it travels (or paints / wipes, set per point). The brush can smear and wipe by hand too. Everything done while recording ends up in the export.</p>
       <label class="toggle">Goo points active<input type="checkbox" id="tWipe" checked><span class="sw"></span></label>
       <div class="seg" id="gooMode"><button data-v="add" class="on" type="button">Paint goo</button><button data-v="smear" type="button">Smear</button><button data-v="wipe" type="button">Wipe</button></div>
       <div id="gooSliders"></div>
@@ -2145,7 +2149,7 @@ function loadBgLayer(blob, keepGoo) {
       if (gooMesh) gooMesh.visible = false;
       layoutBg(); newGoo();
       pins.forEach(p => p.wg = null);
-      $('bgLayerClear').disabled = false; updateHint();
+      $('bgLayerClear').disabled = false; $('bgLayerBtn').textContent = 'Replace background…'; updateHint();
       res();
     };
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
@@ -2157,11 +2161,12 @@ function clearBgLayer(quiet) {
   BG.group.remove(BG.mesh); BG.group.remove(BG.goo); BG.mesh.geometry.dispose();
   BG.tex.dispose();
   BG.img = null; BG.blob = null; BG.mesh = BG.goo = null; BG.w = BG.h = 0;
-  if (!quiet) { newGoo(); if (gooMesh) gooMesh.visible = true; $('bgLayerClear').disabled = true; updateHint(); }
+  if (!quiet) { newGoo(); if (gooMesh) gooMesh.visible = true; $('bgLayerClear').disabled = true; $('bgLayerBtn').textContent = 'Load goo background…'; updateHint(); }
 }
-$('bgLayerBtn').onclick = () => { if (!REC.on && !busy) $('bgLayerFile').click(); };
+const bgBlocked = () => { if (REC.on || busy) { $('hint').innerHTML = '<b style="color:#ffb86b">Stop recording / playback first</b> to change the goo background'; setTimeout(updateHint, 2500); return true; } return false; };
+$('bgLayerBtn').onclick = () => { if (!bgBlocked()) $('bgLayerFile').click(); };
 $('bgLayerFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadBgLayer(f).catch(() => loadError("Couldn't read that background image.")); };
-$('bgLayerClear').onclick = () => { if (!REC.on && !busy) clearBgLayer(); };
+$('bgLayerClear').onclick = () => { if (!bgBlocked()) clearBgLayer(); };
 S.wipeOn = true;
 $('tWipe').onchange = e => { S.wipeOn = e.target.checked; pins.forEach(p => p.wg = null); };
 
